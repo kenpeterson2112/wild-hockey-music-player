@@ -67,25 +67,27 @@ Download the response sheet as TSV or CSV (File → Download), or copy the cells
 and save them to a file, then:
 
 ```bash
-python scripts/import_songs_tsv.py responses.tsv --dry-run   # preview
-python scripts/import_songs_tsv.py responses.tsv             # apply
+python scripts/import_songs_tsv.py responses.tsv --pack whistles --dry-run   # preview
+python scripts/import_songs_tsv.py responses.tsv --pack whistles             # apply
 ```
 
 Keep the header row in whatever you feed it — columns are matched by header
 name, so column order doesn't matter and Google's `Timestamp` column is ignored.
 
-The importer appends to `window.SONGS` in `index.html` and prints what it did:
+`--pack` is the id of the track pack the songs go into (see the `window.PACKS`
+block in `index.html`, e.g. `whistles` or `goal-for`). A song already in any
+pack counts as a duplicate. The importer appends to that pack and prints what
+it did:
 
 ```
-Goal For:
-  + Renegade  (starts 0:48)
+  + Renegade  [Goal For]  (starts 0:48)
 
 Skipped:
   row 6: Thunderstruck: already in the list
   row 7: Some Song: no usable Spotify link ('https://youtube.com/watch?v=abc')
   row 8: Mystery Track: no usable Spotify link ('')
 
-1 added, 3 skipped. 27 -> 28 songs.
+1 added, 3 skipped. Pack 'Goal For': 11 -> 12 songs.
 ```
 
 Rows are skipped, never guessed at, when the song name is blank, the Spotify
@@ -116,7 +118,7 @@ python scripts/build_tracklist.py
 This writes `tracklist/index.html`, which GitHub Pages serves at
 `<site>/tracklist` — every song grouped by tag, with a search box so people
 can check whether something is already in before requesting it. It is generated
-from `window.SONGS`, so it can't drift out of sync with the app as long as you
+from `window.PACKS`, so it can't drift out of sync with the app as long as you
 re-run it (the importer prints a reminder).
 
 To show a "Request a song" button linking to the form, set `FORM_URL` at the top

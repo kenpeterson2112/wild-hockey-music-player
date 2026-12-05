@@ -465,6 +465,7 @@
         .ed-play { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .ed-save { background: #1f6f45; }
         .ed-delete { background: transparent; border: 1px solid #ff7c8c; color: #ff7c8c; }
+        .pc-newtag { margin: 6px 0 10px; }
         .pc-list { display: flex; flex-direction: column; gap: 2px; }
         .pc-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #232838; color: #f4f6fa; font-size: 0.92rem; }
         .pc-row.have { opacity: 0.5; }
@@ -797,8 +798,11 @@
                 <span class="modal-title" id="pc-title">Add pack?</span>
                 <button class="modal-close" onclick="closePackConfirm()">✕</button>
             </div>
-            <div class="settings-body">
+            <div class="settings-body settings-section">
                 <p id="pc-summary" class="packs-intro"></p>
+                <div class="tag-picker-label">Also tag these songs (optional)</div>
+                <div id="pc-tag-chips" class="tag-picker"></div>
+                <input type="text" id="pc-newtag" class="pc-newtag" placeholder="Or a new tag" oninput="renderPackConfirm()">
                 <div id="pc-list" class="pc-list"></div>
             </div>
             <div class="pc-actions">
@@ -809,130 +813,160 @@
     </div>
 
     <!-- ============================================================
-         EDIT YOUR SONGS HERE.
-         This list is the source of the TRACK PACKS: each tag is a pack,
-         and the untagged songs are the Between whistles pack. Users copy
-         packs into their own on-device list, which is what the app plays.
-         One list. Each song is:
+         EDIT YOUR SONGS HERE: the built-in TRACK PACKS.
+         People copy packs into their own on-device song list, which is
+         what the app plays. Each pack is:
+             { id: 'goal-for', name: 'Goal For', starter: true, songs: [ ... ] }
+         id: short, unique, never changed once people have it.
+         starter: true = offered on first launch; false = an extra track
+           pack added later from Get track packs.
+         tag (optional): a tag the app suggests adding to every song in the
+           pack when someone adds it. They can drop it or pick another.
+         Each song is:
              { uri: 'spotify:track:XXXXX', name: 'Song Title' }
          Optional start time in seconds, so playback skips an intro:
              startSec: 15
          Optional tags (a song can have several):
              tags: ['Goal For', 'Power Play']
-         A song with no tags is a between-whistles song.
-         Wrap every song in { }, put a COMMA after each song and after
-         each field except the last one in it. This block is isolated on
-         purpose: a typo here can't break the rest of the app.
+         A song with no tags is a between-whistles song. A song can be in
+         several packs; packs are not tied to tags.
+         Wrap every song and pack in { }, put a COMMA between them. This
+         block is isolated on purpose: a typo here can't break the rest of
+         the app.
          ============================================================ -->
     <script>
-        window.SONGS = [
-            { uri: 'spotify:track:0pqnGHJpmpxLKifKRmU6WP', name: 'Believer', tags: ['Intermission'] },
-            { uri: 'spotify:track:2yLa0QULdQr0qAIvVwN6B5', name: 'Ready for It?', startSec: 8.8 },
-            { uri: 'spotify:track:6RSuGXM9GVMdXaI8ifGm8d', name: "Let's Go", tags: ['Intermission'] },
-            { uri: 'spotify:track:04aAxqtGp5pv12UXAg4pkq', name: 'Centuries', startSec: 25 },
-            { uri: 'spotify:track:67awxiNHNyjMXhVgsHuIrs', name: 'Turn Down for What', startSec: 17 },
-            { uri: 'spotify:track:34x6hEJgGAOQvmlMql5Ige', name: 'Danger Zone', startSec: 54, tags: ['End Game', 'Intermission'] },
-            { uri: 'spotify:track:5nKdxWYQJTzJrHXWOSO9tO', name: 'Tick Tick Boom', startSec: 12.7 },
-            { uri: 'spotify:track:2g8q4vNuoVpLJGK17kVcoR', name: 'The Hockey Song' },
-            { uri: 'spotify:track:1yvMUkIOTeUNtNWlWRgANS', name: 'Unstoppable', startSec: 185.4, tags: ['End Game'] },
-            { uri: 'spotify:track:1vLqigPHwiFnXsfrLMehV1', name: 'Espresso', startSec: 8, tags: ['Intermission'] },
-            { uri: 'spotify:track:0EAARxHiL76Us70njzbItJ', name: "Let's Get It Started", startSec: 50.6 },
-            { uri: 'spotify:track:6SRsiMl7w1USE4mFqrOhHC', name: 'Brutal', startSec: 60.5, tags: ['Banger'] },
-            { uri: 'spotify:track:2A1aS3mwuGuX2yk1bgxOvA', name: 'Kisses 1', startSec: 36.1 },
-            { uri: 'spotify:track:02bJ6uGeHKfNOhIc9qyA8e', name: 'Wild Child', startSec: 121.7, tags: ['Wild'] },
-            { uri: 'spotify:track:4Nh7Umpl8YPFPcggcby6JW', name: 'Runaway', startSec: 45 },
-            { uri: 'spotify:track:0txisWocI2H8yPRjYxLo83', name: 'Chelsea Dagger', startSec: 186.6, tags: ['Goal For'] },
-            { uri: 'spotify:track:0C80GCp0mMuBzLf3EAXqxv', name: 'Shoot to Thrill', startSec: 62.2, tags: ['Goal For'] },
-            { uri: 'spotify:track:4w3tQBXhn5345eUXDGBWZG', name: '9 to 5', startSec: 89 },
-            { uri: 'spotify:track:0e6WPtkB9dwFiwspkEeen2', name: 'Lush Life', startSec: 49 },
-            { uri: 'spotify:track:1k2pQc5i348DCHwbn5KTdc', name: 'Pink Pony Club', startSec: 135.6 },
-            { uri: 'spotify:track:1szwDbVdIdoQq5mG5GXAmJ', name: 'The Distance', startSec: 43.2 },
-            { uri: 'spotify:track:01lZlV0coZWuhzZpFQZ43u', name: 'Wild Thing', tags: ['Wild'] },
-            { uri: 'spotify:track:03ZyPqIZXdBNNVIpM2KORq', name: 'Brass', startSec: 33 },
-            { uri: 'spotify:track:5zyxpZ8xZmTuhXOuZq4KBG', name: 'Get Ready for This', startSec: 25 },
-            { uri: 'spotify:track:0y3fi7fknIXOxnkbUgzT3n', name: 'Handclap', startSec: 29 },
-            { uri: 'spotify:track:1t3mzpCfaMsEqL1Fbq46ST', name: 'Rock N Roll Gary Glitter', startSec: 44.5 },
-            { uri: 'spotify:track:3SWqGa1J0M7hSBUDM0KePD', name: 'Legend', startSec: 16, tags: ['Intermission'] },
-            { uri: 'spotify:track:4o6BgsqLIBViaGVbx5rbRk', name: 'You Make My Dreams (Come True)' },
-            { uri: 'spotify:track:3f2fyR55BFMl3ZWS5S3BUZ', name: 'Kernkraft 400', startSec: 116, tags: ['Goal For'] },
-            { uri: 'spotify:track:1FTSo4v6BOZH9QxKc3MbVM', name: 'Song 2', startSec: 14.1, tags: ['Goal For'] },
-            { uri: 'spotify:track:6JymsaWDHk2Yj4e0yNBIFH', name: 'Jump Around' },
-            { uri: 'spotify:track:5AEs83CYoPApEjYEJGbTuJ', name: 'Party Till We Die' },
-            { uri: 'spotify:track:4r8lRYnoOGdEi6YyI5OC1o', name: 'Bye Bye Bye', startSec: 54.4 },
-            { uri: 'spotify:track:7ACxUo21jtTHzy7ZEV56vU', name: 'Crazy Train', tags: ['Power Play', 'End Game'] },
-            { uri: 'spotify:track:2HHtWyy5CgaQbC7XSoOb0e', name: 'Eye of the Tiger', tags: ['End Game'] },
-            { uri: 'spotify:track:2tUBqZG2AbRi7Q0BIrVrEj', name: 'I Wanna Dance with Somebody', startSec: 60.4 },
-            { uri: 'spotify:track:6nFYXpBgrNcZjbtNEuc6yR', name: 'I Am Your Gummy Bear', startSec: 37 },
-            { uri: 'spotify:track:4TuNI3WEMyLQAKRMJmcQdA', name: 'Narco', tags: ['Penalty Kill', 'End Game'] },
-            { uri: 'spotify:track:1zB4vmk8tFRmM9UULNzbLB', name: 'Thunder', startSec: 74.1 },
-            { uri: 'spotify:track:4pkb8SbRGeHAvdb87v9rpf', name: 'Miles on It', startSec: 132.3 },
-            { uri: 'spotify:track:05RgAMGypEvqhNs5hPCbMS', name: 'Panama', tags: ['Goal For'] },
-            { uri: 'spotify:track:0VoH8AGgoJ20DmTeEEOBAU', name: 'Papi' },
-            { uri: 'spotify:track:7wMq5n8mYSKlQIGECKUgTX', name: 'Hall of Fame', tags: ['Intermission'] },
-            { uri: 'spotify:track:3dPQuX8Gs42Y7b454ybpMR', name: 'Seven Nation Army', startSec: 47 },
-            { uri: 'spotify:track:44DCjBHfvn5s6ZfLHpKmBi', name: 'Freaks' },
-            { uri: 'spotify:track:5YPMEOJ58kfl56VHxTgwx3', name: 'Play Hard' },
-            { uri: 'spotify:track:2VPGmrcBw5X4yAu3B8UZNE', name: 'Born to Be Wild', startSec: 69.2, tags: ['Wild'] },
-            { uri: 'spotify:track:7zVpUAOuXY7pHHSm21jFEq', name: 'Wild Side', startSec: 166.1, tags: ['Wild'] },
-            { uri: 'spotify:track:1NpW5kyvO4XrNJ3rnfcNy3', name: 'Wild One', startSec: 122.5, tags: ['Wild'] },
-            { uri: 'spotify:track:5Hroj5K7vLpIG4FNCRIjbP', name: 'Best Day of My Life', startSec: 152.5 },
-            { uri: 'spotify:track:0bRNszTbTFLNlunAeh7eom', name: 'Sharp Dressed Man', tags: ['Banger'] },
-            { uri: 'spotify:track:4xdBrk0nFZaP54vvZj0yx7', name: 'Hot to Go', startSec: 113.1, tags: ['Goal For'] },
-            { uri: 'spotify:track:4NdJlsPyvXz15LySCNoL2W', name: 'Giddy Up', startSec: 32, tags: ['Goal For'] },
-            { uri: 'spotify:track:6sxptembJVty4sNtcPMAVz', name: 'Man I Feel Like a Woman' },
-            { uri: 'spotify:track:73ljrkSg4A0q3ByU0Cu7mw', name: 'Venga Bus', startSec: 69 },
-            { uri: 'spotify:track:22skzmqfdWrjJylampe0kt', name: "Ceiling Can't Hold Us", startSec: 229.5 },
-            { uri: 'spotify:track:57bgtoPSgt236HzfBOd8kj', name: 'Thunderstruck', startSec: 158.4 },
-            { uri: 'spotify:track:1ZipIhmm5baGBobKoAFWHE', name: 'Kickstart My Heart', startSec: 63.3 },
-            { uri: 'spotify:track:3pv7Q5v2dpdefwdWIvE7yH', name: 'Shake It Off', startSec: 41.2, tags: ['Goal Against'] },
-            { uri: 'spotify:track:5X79VgaOn8pDTpTKu3PixN', name: "We're Not Gonna Take It", startSec: 46.8, tags: ['Goal Against'] },
-            { uri: 'spotify:track:4Y7XAxTANhu3lmnLAzhWJW', name: 'Fireball', startSec: 92, tags: ['Power Play'] },
-            { uri: 'spotify:track:4svZDCRz4cJoneBpjpx8DJ', name: 'I Did Something Bad', startSec: 44, tags: ['Penalty Kill'] },
-            { uri: 'spotify:track:1ibRqifchaAfeNdQGpbRVW', name: 'Bad Girls', startSec: 96, tags: ['Penalty Kill'] },
-            { uri: 'spotify:track:3MrRksHupTVEQ7YbA0FsZK', name: 'Final Countdown', startSec: 251.2 },
-            { uri: 'spotify:track:7ouMYWpwJ422jRcDASZB7P', name: 'Knights of Cydonia', startSec: 253.2 },
-            { uri: 'spotify:track:78lgmZwycJ3nzsdgmPPGNx', name: 'Immigrant Song', startSec: 1 },
-            { uri: 'spotify:track:4UXwfhy8RTOcH0QWJF8SMg', name: 'Fabienk', startSec: 262 },
-            { uri: 'spotify:track:1cp4LBTRjx98a6PjSCUFtL', name: 'YYZ', startSec: 130.2 },
-            { uri: 'spotify:track:7nbuGxQ7TfJXb9OgH3xJEr', name: 'Forget It', startSec: 40, tags: ['Goal Against'] },
-            { uri: 'spotify:track:1oE3n4VAn4of5vlVzJGynm', name: 'Vogue', startSec: 163.2 },
-            { uri: 'spotify:track:748uyF14KEMCplV2CPAua7', name: 'September', startSec: 50.3 },
-            { uri: 'spotify:track:7L3b6iaVhDVjfo52Hbvh9Z', name: 'Edge of Seventeen', startSec: 257.5, tags: ['End Game'] },
-            { uri: 'spotify:track:7J1uxwnxfQLu4APicE5Rnj', name: 'Billie Jean', startSec: 86 },
-            { uri: 'spotify:track:5LYJ631w9ps5h9tdvac7yP', name: 'Easy Lover', tags: ['Banger'] },
-            { uri: 'spotify:track:6kooDsorCpWVMGc994XjWN', name: 'Black Betty', startSec: 34 },
-            { uri: 'spotify:track:2gF26K4auxwKMuWmLtO1io', name: 'Hero of the Day', startSec: 37, tags: ['End Game'] },
-            { uri: 'spotify:track:0KAaslGdPc5I6WxmKe3whe', name: 'Hangar 18', startSec: 46.5, tags: ['End Game'] },
-            { uri: 'spotify:track:1W1Fchq0voTFhKGWmn57uW', name: 'The Trooper', tags: ['End Game'] },
-            { uri: 'spotify:track:1aDNYyeU62BuQsBAY18i48', name: 'Stargazer', startSec: 8, tags: ['Banger'] },
-            { uri: 'spotify:track:5DrNFzZZZVfXaEZCaceKnp', name: 'Seek & Destroy', tags: ['Power Play', 'End Game'] },
-            { uri: 'spotify:track:1W5XugQJGhnSATMI5n002M', name: 'Idioteque', startSec: 244 },
-            { uri: 'spotify:track:45DElIx0dXqUH4A88yQFdE', name: 'Go with the Flow', tags: ['Banger'] },
-            { uri: 'spotify:track:2YodwKJnbPyNKe8XXSE9V7', name: 'Lithium', startSec: 34, tags: ['Banger'] },
-            { uri: 'spotify:track:5YfE7GXM5Mfs9Aul3uth1j', name: 'Mustache Man (Wasted)' },
-            { uri: 'spotify:track:0wHayguZd1CeQDLYohXNMS', name: 'Turn the Lights Off', startSec: 145, tags: ['Goal Against'] },
-            { uri: 'spotify:track:3frf3zTgzt3YIx9ylpUoqU', name: 'Misty Mountain Hop' },
-            { uri: 'spotify:track:3cZajhyr8LmtPfHZ9296tj', name: 'No Broke Boys', startSec: 30 },
-            { uri: 'spotify:track:7gfcVjQLq4lKObJD6dU7r7', name: 'Goal Horn', tags: ['Goal For'] },
-            { uri: 'spotify:track:0bz67HYKfiuUj1xhsK5ofT', name: 'Crowd Chant', startSec: 24, tags: ['Power Play', 'Goal For'] },
-            { uri: 'spotify:track:6UA5wCnNHbPZzT1O0tWQy0', name: '50 Mission Cap', tags: ['Power Play', 'Intermission'] },
-            { uri: 'spotify:track:4f3RDq9nYPBeR1yMSgnmBm', name: "You've Got Another Thing Coming", tags: ['Banger'] },
-            { uri: 'spotify:track:3vEmpJQC2p8h0U3OiBufQm', name: 'Army of Me' },
-            { uri: 'spotify:track:6PhrbFbRW3Cchrv6klsLF5', name: 'Sphinx' },
-            { uri: 'spotify:track:0DwJLxFUEBGr6jyIBaymlF', name: 'I Run', startSec: 28 },
-            { uri: 'spotify:track:37ZJ0p5Jm13JPevGcx4SkF', name: "Livin' on a Prayer", startSec: 93 },
-            { uri: 'spotify:track:49wOjOkS4pBK3PQnPnNYjb', name: 'Zombie WRENN', startSec: 186, tags: ['Goal For'] },
-            { uri: 'spotify:track:3BovdzfaX4jb5KFQwoPfAw', name: 'Beat It', startSec: 63 },
-            { uri: 'spotify:track:0OhRzvfoqTLkWGE0J2mWh2', name: 'Go Go Girl', startSec: 124.9, tags: ['Goal For'] },
-            { uri: 'spotify:track:3IITulnaPefCg6buu079oy', name: 'Girls Rule', startSec: 50.2 },
-            { uri: 'spotify:track:7oAZVxmRCVFanxK7tk16vv', name: 'Bring Em Out', startSec: 83.3 },
-            { uri: 'spotify:track:0vZCG0H9KhtU7K8MEUVAoV', name: 'Tsunami', startSec: 74.7 },
-            { uri: 'spotify:track:0lHAMNU8RGiIObScrsRgmP', name: 'Titanium', startSec: 69.4 },
-            { uri: 'spotify:track:1Xc6m2d5iReJCuWTJLBtBG', name: 'Deuces Are Wild', startSec: 166, tags: ['Wild'] },
-            { uri: 'spotify:track:17OqI90oTFZ3J8PVu6j07V', name: 'Voulez-Vous' },
-            { uri: 'spotify:track:0STIV4K7EZkp2YHAyyu5em', name: 'Bad Boys', startSec: 26.1, tags: ['Penalty Kill'] },
-            { uri: 'spotify:track:0dDs144SVansAFynvKYQMW', name: 'Our Time Is Now' },
-            { uri: 'spotify:track:6XcoiOYiNbIxzpt8WRxq8Z', name: 'Du Hast', startSec: 16 }
+        window.PACKS = [
+            { id: 'whistles', name: 'Between whistles', starter: true, songs: [
+                { uri: 'spotify:track:2yLa0QULdQr0qAIvVwN6B5', name: 'Ready for It?', startSec: 8.8 },
+                { uri: 'spotify:track:04aAxqtGp5pv12UXAg4pkq', name: 'Centuries', startSec: 25 },
+                { uri: 'spotify:track:67awxiNHNyjMXhVgsHuIrs', name: 'Turn Down for What', startSec: 17 },
+                { uri: 'spotify:track:5nKdxWYQJTzJrHXWOSO9tO', name: 'Tick Tick Boom', startSec: 12.7 },
+                { uri: 'spotify:track:2g8q4vNuoVpLJGK17kVcoR', name: 'The Hockey Song' },
+                { uri: 'spotify:track:0EAARxHiL76Us70njzbItJ', name: "Let's Get It Started", startSec: 50.6 },
+                { uri: 'spotify:track:2A1aS3mwuGuX2yk1bgxOvA', name: 'Kisses 1', startSec: 36.1 },
+                { uri: 'spotify:track:4Nh7Umpl8YPFPcggcby6JW', name: 'Runaway', startSec: 45 },
+                { uri: 'spotify:track:4w3tQBXhn5345eUXDGBWZG', name: '9 to 5', startSec: 89 },
+                { uri: 'spotify:track:0e6WPtkB9dwFiwspkEeen2', name: 'Lush Life', startSec: 49 },
+                { uri: 'spotify:track:1k2pQc5i348DCHwbn5KTdc', name: 'Pink Pony Club', startSec: 135.6 },
+                { uri: 'spotify:track:1szwDbVdIdoQq5mG5GXAmJ', name: 'The Distance', startSec: 43.2 },
+                { uri: 'spotify:track:03ZyPqIZXdBNNVIpM2KORq', name: 'Brass', startSec: 33 },
+                { uri: 'spotify:track:5zyxpZ8xZmTuhXOuZq4KBG', name: 'Get Ready for This', startSec: 25 },
+                { uri: 'spotify:track:0y3fi7fknIXOxnkbUgzT3n', name: 'Handclap', startSec: 29 },
+                { uri: 'spotify:track:1t3mzpCfaMsEqL1Fbq46ST', name: 'Rock N Roll Gary Glitter', startSec: 44.5 },
+                { uri: 'spotify:track:4o6BgsqLIBViaGVbx5rbRk', name: 'You Make My Dreams (Come True)' },
+                { uri: 'spotify:track:6JymsaWDHk2Yj4e0yNBIFH', name: 'Jump Around' },
+                { uri: 'spotify:track:5AEs83CYoPApEjYEJGbTuJ', name: 'Party Till We Die' },
+                { uri: 'spotify:track:4r8lRYnoOGdEi6YyI5OC1o', name: 'Bye Bye Bye', startSec: 54.4 },
+                { uri: 'spotify:track:2tUBqZG2AbRi7Q0BIrVrEj', name: 'I Wanna Dance with Somebody', startSec: 60.4 },
+                { uri: 'spotify:track:6nFYXpBgrNcZjbtNEuc6yR', name: 'I Am Your Gummy Bear', startSec: 37 },
+                { uri: 'spotify:track:1zB4vmk8tFRmM9UULNzbLB', name: 'Thunder', startSec: 74.1 },
+                { uri: 'spotify:track:4pkb8SbRGeHAvdb87v9rpf', name: 'Miles on It', startSec: 132.3 },
+                { uri: 'spotify:track:0VoH8AGgoJ20DmTeEEOBAU', name: 'Papi' },
+                { uri: 'spotify:track:3dPQuX8Gs42Y7b454ybpMR', name: 'Seven Nation Army', startSec: 47 },
+                { uri: 'spotify:track:44DCjBHfvn5s6ZfLHpKmBi', name: 'Freaks' },
+                { uri: 'spotify:track:5YPMEOJ58kfl56VHxTgwx3', name: 'Play Hard' },
+                { uri: 'spotify:track:5Hroj5K7vLpIG4FNCRIjbP', name: 'Best Day of My Life', startSec: 152.5 },
+                { uri: 'spotify:track:6sxptembJVty4sNtcPMAVz', name: 'Man I Feel Like a Woman' },
+                { uri: 'spotify:track:73ljrkSg4A0q3ByU0Cu7mw', name: 'Venga Bus', startSec: 69 },
+                { uri: 'spotify:track:22skzmqfdWrjJylampe0kt', name: "Ceiling Can't Hold Us", startSec: 229.5 },
+                { uri: 'spotify:track:57bgtoPSgt236HzfBOd8kj', name: 'Thunderstruck', startSec: 158.4 },
+                { uri: 'spotify:track:1ZipIhmm5baGBobKoAFWHE', name: 'Kickstart My Heart', startSec: 63.3 },
+                { uri: 'spotify:track:3MrRksHupTVEQ7YbA0FsZK', name: 'Final Countdown', startSec: 251.2 },
+                { uri: 'spotify:track:7ouMYWpwJ422jRcDASZB7P', name: 'Knights of Cydonia', startSec: 253.2 },
+                { uri: 'spotify:track:78lgmZwycJ3nzsdgmPPGNx', name: 'Immigrant Song', startSec: 1 },
+                { uri: 'spotify:track:4UXwfhy8RTOcH0QWJF8SMg', name: 'Fabienk', startSec: 262 },
+                { uri: 'spotify:track:1cp4LBTRjx98a6PjSCUFtL', name: 'YYZ', startSec: 130.2 },
+                { uri: 'spotify:track:1oE3n4VAn4of5vlVzJGynm', name: 'Vogue', startSec: 163.2 },
+                { uri: 'spotify:track:748uyF14KEMCplV2CPAua7', name: 'September', startSec: 50.3 },
+                { uri: 'spotify:track:7J1uxwnxfQLu4APicE5Rnj', name: 'Billie Jean', startSec: 86 },
+                { uri: 'spotify:track:6kooDsorCpWVMGc994XjWN', name: 'Black Betty', startSec: 34 },
+                { uri: 'spotify:track:1W5XugQJGhnSATMI5n002M', name: 'Idioteque', startSec: 244 },
+                { uri: 'spotify:track:5YfE7GXM5Mfs9Aul3uth1j', name: 'Mustache Man (Wasted)' },
+                { uri: 'spotify:track:3frf3zTgzt3YIx9ylpUoqU', name: 'Misty Mountain Hop' },
+                { uri: 'spotify:track:3cZajhyr8LmtPfHZ9296tj', name: 'No Broke Boys', startSec: 30 },
+                { uri: 'spotify:track:3vEmpJQC2p8h0U3OiBufQm', name: 'Army of Me' },
+                { uri: 'spotify:track:6PhrbFbRW3Cchrv6klsLF5', name: 'Sphinx' },
+                { uri: 'spotify:track:0DwJLxFUEBGr6jyIBaymlF', name: 'I Run', startSec: 28 },
+                { uri: 'spotify:track:37ZJ0p5Jm13JPevGcx4SkF', name: "Livin' on a Prayer", startSec: 93 },
+                { uri: 'spotify:track:3BovdzfaX4jb5KFQwoPfAw', name: 'Beat It', startSec: 63 },
+                { uri: 'spotify:track:3IITulnaPefCg6buu079oy', name: 'Girls Rule', startSec: 50.2 },
+                { uri: 'spotify:track:7oAZVxmRCVFanxK7tk16vv', name: 'Bring Em Out', startSec: 83.3 },
+                { uri: 'spotify:track:0vZCG0H9KhtU7K8MEUVAoV', name: 'Tsunami', startSec: 74.7 },
+                { uri: 'spotify:track:0lHAMNU8RGiIObScrsRgmP', name: 'Titanium', startSec: 69.4 },
+                { uri: 'spotify:track:17OqI90oTFZ3J8PVu6j07V', name: 'Voulez-Vous' },
+                { uri: 'spotify:track:0dDs144SVansAFynvKYQMW', name: 'Our Time Is Now' },
+                { uri: 'spotify:track:6XcoiOYiNbIxzpt8WRxq8Z', name: 'Du Hast', startSec: 16 }
+            ] },
+            { id: 'power-play', name: 'Power Play', starter: true, songs: [
+                { uri: 'spotify:track:7ACxUo21jtTHzy7ZEV56vU', name: 'Crazy Train', tags: ['Power Play', 'End Game'] },
+                { uri: 'spotify:track:4Y7XAxTANhu3lmnLAzhWJW', name: 'Fireball', startSec: 92, tags: ['Power Play'] },
+                { uri: 'spotify:track:5DrNFzZZZVfXaEZCaceKnp', name: 'Seek & Destroy', tags: ['Power Play', 'End Game'] },
+                { uri: 'spotify:track:0bz67HYKfiuUj1xhsK5ofT', name: 'Crowd Chant', startSec: 24, tags: ['Power Play', 'Goal For'] },
+                { uri: 'spotify:track:6UA5wCnNHbPZzT1O0tWQy0', name: '50 Mission Cap', tags: ['Power Play', 'Intermission'] }
+            ] },
+            { id: 'goal-for', name: 'Goal For', starter: true, songs: [
+                { uri: 'spotify:track:0txisWocI2H8yPRjYxLo83', name: 'Chelsea Dagger', startSec: 186.6, tags: ['Goal For'] },
+                { uri: 'spotify:track:0C80GCp0mMuBzLf3EAXqxv', name: 'Shoot to Thrill', startSec: 62.2, tags: ['Goal For'] },
+                { uri: 'spotify:track:3f2fyR55BFMl3ZWS5S3BUZ', name: 'Kernkraft 400', startSec: 116, tags: ['Goal For'] },
+                { uri: 'spotify:track:1FTSo4v6BOZH9QxKc3MbVM', name: 'Song 2', startSec: 14.1, tags: ['Goal For'] },
+                { uri: 'spotify:track:05RgAMGypEvqhNs5hPCbMS', name: 'Panama', tags: ['Goal For'] },
+                { uri: 'spotify:track:4xdBrk0nFZaP54vvZj0yx7', name: 'Hot to Go', startSec: 113.1, tags: ['Goal For'] },
+                { uri: 'spotify:track:4NdJlsPyvXz15LySCNoL2W', name: 'Giddy Up', startSec: 32, tags: ['Goal For'] },
+                { uri: 'spotify:track:7gfcVjQLq4lKObJD6dU7r7', name: 'Goal Horn', tags: ['Goal For'] },
+                { uri: 'spotify:track:0bz67HYKfiuUj1xhsK5ofT', name: 'Crowd Chant', startSec: 24, tags: ['Power Play', 'Goal For'] },
+                { uri: 'spotify:track:49wOjOkS4pBK3PQnPnNYjb', name: 'Zombie WRENN', startSec: 186, tags: ['Goal For'] },
+                { uri: 'spotify:track:0OhRzvfoqTLkWGE0J2mWh2', name: 'Go Go Girl', startSec: 124.9, tags: ['Goal For'] }
+            ] },
+            { id: 'goal-against', name: 'Goal Against', starter: true, songs: [
+                { uri: 'spotify:track:3pv7Q5v2dpdefwdWIvE7yH', name: 'Shake It Off', startSec: 41.2, tags: ['Goal Against'] },
+                { uri: 'spotify:track:5X79VgaOn8pDTpTKu3PixN', name: "We're Not Gonna Take It", startSec: 46.8, tags: ['Goal Against'] },
+                { uri: 'spotify:track:7nbuGxQ7TfJXb9OgH3xJEr', name: 'Forget It', startSec: 40, tags: ['Goal Against'] },
+                { uri: 'spotify:track:0wHayguZd1CeQDLYohXNMS', name: 'Turn the Lights Off', startSec: 145, tags: ['Goal Against'] }
+            ] },
+            { id: 'penalty-kill', name: 'Penalty Kill', starter: true, songs: [
+                { uri: 'spotify:track:4TuNI3WEMyLQAKRMJmcQdA', name: 'Narco', tags: ['Penalty Kill', 'End Game'] },
+                { uri: 'spotify:track:4svZDCRz4cJoneBpjpx8DJ', name: 'I Did Something Bad', startSec: 44, tags: ['Penalty Kill'] },
+                { uri: 'spotify:track:1ibRqifchaAfeNdQGpbRVW', name: 'Bad Girls', startSec: 96, tags: ['Penalty Kill'] },
+                { uri: 'spotify:track:0STIV4K7EZkp2YHAyyu5em', name: 'Bad Boys', startSec: 26.1, tags: ['Penalty Kill'] }
+            ] },
+            { id: 'end-game', name: 'End Game', starter: true, songs: [
+                { uri: 'spotify:track:34x6hEJgGAOQvmlMql5Ige', name: 'Danger Zone', startSec: 54, tags: ['End Game', 'Intermission'] },
+                { uri: 'spotify:track:1yvMUkIOTeUNtNWlWRgANS', name: 'Unstoppable', startSec: 185.4, tags: ['End Game'] },
+                { uri: 'spotify:track:7ACxUo21jtTHzy7ZEV56vU', name: 'Crazy Train', tags: ['Power Play', 'End Game'] },
+                { uri: 'spotify:track:2HHtWyy5CgaQbC7XSoOb0e', name: 'Eye of the Tiger', tags: ['End Game'] },
+                { uri: 'spotify:track:4TuNI3WEMyLQAKRMJmcQdA', name: 'Narco', tags: ['Penalty Kill', 'End Game'] },
+                { uri: 'spotify:track:7L3b6iaVhDVjfo52Hbvh9Z', name: 'Edge of Seventeen', startSec: 257.5, tags: ['End Game'] },
+                { uri: 'spotify:track:2gF26K4auxwKMuWmLtO1io', name: 'Hero of the Day', startSec: 37, tags: ['End Game'] },
+                { uri: 'spotify:track:0KAaslGdPc5I6WxmKe3whe', name: 'Hangar 18', startSec: 46.5, tags: ['End Game'] },
+                { uri: 'spotify:track:1W1Fchq0voTFhKGWmn57uW', name: 'The Trooper', tags: ['End Game'] },
+                { uri: 'spotify:track:5DrNFzZZZVfXaEZCaceKnp', name: 'Seek & Destroy', tags: ['Power Play', 'End Game'] }
+            ] },
+            { id: 'intermission', name: 'Intermission', starter: true, songs: [
+                { uri: 'spotify:track:0pqnGHJpmpxLKifKRmU6WP', name: 'Believer', tags: ['Intermission'] },
+                { uri: 'spotify:track:6RSuGXM9GVMdXaI8ifGm8d', name: "Let's Go", tags: ['Intermission'] },
+                { uri: 'spotify:track:34x6hEJgGAOQvmlMql5Ige', name: 'Danger Zone', startSec: 54, tags: ['End Game', 'Intermission'] },
+                { uri: 'spotify:track:1vLqigPHwiFnXsfrLMehV1', name: 'Espresso', startSec: 8, tags: ['Intermission'] },
+                { uri: 'spotify:track:3SWqGa1J0M7hSBUDM0KePD', name: 'Legend', startSec: 16, tags: ['Intermission'] },
+                { uri: 'spotify:track:7wMq5n8mYSKlQIGECKUgTX', name: 'Hall of Fame', tags: ['Intermission'] },
+                { uri: 'spotify:track:6UA5wCnNHbPZzT1O0tWQy0', name: '50 Mission Cap', tags: ['Power Play', 'Intermission'] }
+            ] },
+            { id: 'banger', name: 'Banger', starter: true, songs: [
+                { uri: 'spotify:track:6SRsiMl7w1USE4mFqrOhHC', name: 'Brutal', startSec: 60.5, tags: ['Banger'] },
+                { uri: 'spotify:track:0bRNszTbTFLNlunAeh7eom', name: 'Sharp Dressed Man', tags: ['Banger'] },
+                { uri: 'spotify:track:5LYJ631w9ps5h9tdvac7yP', name: 'Easy Lover', tags: ['Banger'] },
+                { uri: 'spotify:track:1aDNYyeU62BuQsBAY18i48', name: 'Stargazer', startSec: 8, tags: ['Banger'] },
+                { uri: 'spotify:track:45DElIx0dXqUH4A88yQFdE', name: 'Go with the Flow', tags: ['Banger'] },
+                { uri: 'spotify:track:2YodwKJnbPyNKe8XXSE9V7', name: 'Lithium', startSec: 34, tags: ['Banger'] },
+                { uri: 'spotify:track:4f3RDq9nYPBeR1yMSgnmBm', name: "You've Got Another Thing Coming", tags: ['Banger'] }
+            ] },
+            { id: 'wild', name: 'Wild', starter: false, songs: [
+                { uri: 'spotify:track:02bJ6uGeHKfNOhIc9qyA8e', name: 'Wild Child', startSec: 121.7, tags: ['Wild'] },
+                { uri: 'spotify:track:01lZlV0coZWuhzZpFQZ43u', name: 'Wild Thing', tags: ['Wild'] },
+                { uri: 'spotify:track:2VPGmrcBw5X4yAu3B8UZNE', name: 'Born to Be Wild', startSec: 69.2, tags: ['Wild'] },
+                { uri: 'spotify:track:7zVpUAOuXY7pHHSm21jFEq', name: 'Wild Side', startSec: 166.1, tags: ['Wild'] },
+                { uri: 'spotify:track:1NpW5kyvO4XrNJ3rnfcNy3', name: 'Wild One', startSec: 122.5, tags: ['Wild'] },
+                { uri: 'spotify:track:1Xc6m2d5iReJCuWTJLBtBG', name: 'Deuces Are Wild', startSec: 166, tags: ['Wild'] }
+            ] }
         ];
     </script>
 
@@ -972,9 +1006,9 @@
 
         let accessToken = lsGet('spotify_access_token');
 
-        // The song list lives in its own <script> block above (window.SONGS). If that
-        // block has a typo (e.g. a missing comma), only the songs are lost: the app
-        // itself keeps working and shows a warning when you open the list.
+        // The track packs live in their own <script> block above (window.PACKS). If that
+        // block has a typo (e.g. a missing comma), only the packs are lost: the app and
+        // your own songs keep working.
 
         // --- PKCE AUTHENTICATION LOGIC ---
         function generateRandomString(length) {
@@ -1455,7 +1489,7 @@
         }
 
         // --- CUSTOM ON-DEVICE SONGS (added via pasted Spotify link) ---
-        // A flat list like window.SONGS: [ {uri, name, startSec?, tags?} ]. Stored only
+        // A flat list: [ {uri, name, artist?, startSec?, tags?} ]. Stored only
         // in this browser; never touches the repo song list.
         function cleanSong(entry) { // -> a well-formed song, or null
             if (!entry || typeof entry !== 'object') return null;
@@ -1991,8 +2025,7 @@
                     if (disp && !song.tags.has(tagId(disp))) song.tags.set(tagId(disp), disp);
                 });
             };
-            // Every song is one the user added (by hand or from a track pack). The
-            // built-in window.SONGS list is only the source of the packs now.
+            // Every song is one the user added (by hand or from a track pack).
             customSongs.forEach(t => add(t, true));
             return Array.from(byUri.values()).sort(
                 (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
@@ -2000,60 +2033,59 @@
         }
 
         // --- TRACK PACKS ---
-        // Packs are built from the window.SONGS list: one pack per tag, plus one for the
-        // untagged (between whistles) songs. Starter packs are offered on first launch;
-        // track packs (TRACK_PACK_TAGS) are extras you add later. Adding a pack copies its
-        // songs into your own list carrying just that pack's tag, so a song in two packs
-        // picks up both tags once both packs are added. Your edits are never overwritten:
-        // a song you already have only gains the pack's tag.
-        const TRACK_PACK_TAGS = ['Wild', 'Halloween'];
-        const WHISTLES_PACK = 'whistles';
-
+        // Packs are defined in the window.PACKS block above: each one is a named list of
+        // songs, offered on first launch when `starter` is true and otherwise listed as an
+        // extra track pack. Packs are not tied to tags: each song carries its own tags,
+        // and the confirm step lets you also tag the whole pack (a pack's `tag` is only a
+        // suggestion for that box). Adding a pack copies its songs into your own list.
+        // Your edits are never overwritten: a song you already have only gains tags.
         function listPacks() {
-            const repo = Array.isArray(window.SONGS) ? window.SONGS : [];
-            const byTag = new Map();
-            const untagged = [];
-            repo.forEach((s) => {
-                const tags = splitTags(Array.isArray(s.tags) ? s.tags.join(';') : '');
-                if (!tags.length) untagged.push(s);
-                tags.forEach((t) => {
-                    const id = tagId(t);
-                    if (!byTag.has(id)) byTag.set(id, { id: 'tag:' + id, tag: t, label: t, songs: [] });
-                    byTag.get(id).songs.push(s);
-                });
-            });
-            const order = DEFAULT_TAGS.map(tagId);
-            const rank = id => { const i = order.indexOf(id); return i === -1 ? order.length : i; };
-            const tagPacks = Array.from(byTag.entries())
-                .sort((a, b) => (rank(a[0]) - rank(b[0])) || a[1].tag.localeCompare(b[1].tag))
-                .map(e => e[1]);
-            const trackIds = TRACK_PACK_TAGS.map(tagId);
-            const packs = [];
-            if (untagged.length) packs.push({ id: WHISTLES_PACK, tag: null, label: 'Between whistles', songs: untagged });
-            tagPacks.forEach(pk => packs.push(pk));
-            packs.forEach((pk) => { pk.starter = !(pk.tag && trackIds.includes(tagId(pk.tag))); });
-            return packs;
+            const raw = Array.isArray(window.PACKS) ? window.PACKS : [];
+            const seen = new Set();
+            return raw.filter(pk => pk && typeof pk.id === 'string' && !seen.has(pk.id) && seen.add(pk.id))
+                .map(pk => ({
+                    id: pk.id,
+                    label: (typeof pk.name === 'string' && pk.name.trim()) || pk.id,
+                    starter: pk.starter === true,
+                    tag: cleanTag(pk.tag || '') || null,
+                    songs: (Array.isArray(pk.songs) ? pk.songs : []).filter(s => s && parseSpotifyTrackId(s.uri))
+                }));
+        }
+
+        // Every built-in song once (a song in several packs gathers all its tags).
+        function allPackSongs() {
+            const out = [];
+            listPacks().forEach(pk => pk.songs.forEach((s) => { const c = cleanSong(s); if (c) addSongTo(out, c); }));
+            return out;
         }
 
         function findPack(id) { return listPacks().find(pk => pk.id === id) || null; }
 
-        // The pack's songs as they land in your list: no start time lost, only the pack's tag.
-        function packSongs(pack) {
+        // The pack's songs as they land in your list: their own tags, plus any extra tags
+        // chosen in the confirm step.
+        function packSongs(pack, extraTags) {
+            const extra = extraTags || [];
             return pack.songs.map((s) => {
-                const song = cleanSong({ uri: s.uri, name: s.name, startSec: s.startSec, artist: s.artist });
-                if (song && pack.tag) song.tags = [pack.tag];
+                const song = cleanSong(s);
+                if (!song) return null;
+                const tags = (song.tags || []).slice();
+                extra.forEach((t) => { if (!tags.some(x => tagId(x) === tagId(t))) tags.push(t); });
+                if (tags.length) song.tags = tags; else delete song.tags;
                 return song;
             }).filter(Boolean);
         }
 
-        // -> how many of the pack's songs are already in your list (with the pack's tag)
+        // Is this pack song already yours, with every tag it would bring?
+        function songStatus(song, mine) {
+            const have = mine.get(song.uri);
+            if (!have) return 'new';
+            return (song.tags || []).every(t => (have.tags || []).some(x => tagId(x) === tagId(t))) ? 'have' : 'tag';
+        }
+
+        // -> how many of the pack's songs are already in your list (with their tags)
         function packHaveCount(pack) {
             const mine = new Map(customSongs.map(s => [s.uri, s]));
-            return pack.songs.filter((s) => {
-                const have = mine.get(parseSpotifyTrackId(s.uri));
-                if (!have) return false;
-                return !pack.tag || (have.tags || []).some(t => tagId(t) === tagId(pack.tag));
-            }).length;
+            return packSongs(pack).filter(s => songStatus(s, mine) === 'have').length;
         }
 
         // -> number of songs that were new to your list
@@ -2061,7 +2093,7 @@
             const pack = findPack(id);
             if (!pack) return 0;
             let added = 0;
-            packSongs(pack).forEach((song) => { if (addSongTo(customSongs, song)) added++; });
+            packSongs(pack, opts && opts.extraTags).forEach((song) => { if (addSongTo(customSongs, song)) added++; });
             saveCustomSongs();
             if (!(opts && opts.quiet)) afterPacksChanged('✓ Added ' + pack.label + (added ? ' (' + added + ' new song' + (added === 1 ? '' : 's') + ')' : ''));
             return added;
@@ -2098,7 +2130,7 @@
                     const row = document.createElement('button');
                     row.className = 'pack-row' + (done ? ' added' : '');
                     const name = document.createElement('span');
-                    name.className = 'pack-name' + (pk.tag ? tagColorClass(tagId(pk.tag)) : '');
+                    name.className = 'pack-name' + tagColorClass(tagId(pk.tag || pk.label));
                     name.textContent = pk.label;
                     const meta = document.createElement('span');
                     meta.className = 'pack-meta';
@@ -2123,16 +2155,16 @@
         // Nothing is added on a single tap: show what the pack(s) would add, then confirm.
         // -> the preview: { songs: [{uri, name, status: 'new'|'tag'|'have'}], fresh, tagged }
         let pendingPackIds = [];
-        function previewPacks(ids) {
+        let pcTags = new Map(); // extra tags chosen in the confirm step: id -> display name
+        function previewPacks(ids, extraTags) {
             const mine = new Map(customSongs.map(s => [s.uri, s]));
             const out = new Map();
+            const rank = { have: 0, tag: 1, 'new': 2 };
             ids.map(findPack).filter(Boolean).forEach((pk) => {
-                packSongs(pk).forEach((song) => {
+                packSongs(pk, extraTags).forEach((song) => {
+                    const status = songStatus(song, mine);
                     const have = mine.get(song.uri);
-                    let status = 'new';
-                    if (have) status = (song.tags || []).every(t => (have.tags || []).some(x => tagId(x) === tagId(t))) ? 'have' : 'tag';
                     const prev = out.get(song.uri);
-                    const rank = { have: 0, tag: 1, 'new': 2 };
                     if (!prev || rank[status] > rank[prev.status]) out.set(song.uri, { uri: song.uri, name: have ? have.name : song.name, status: status });
                 });
             });
@@ -2140,13 +2172,33 @@
             return { songs: songs, fresh: songs.filter(x => x.status === 'new').length, tagged: songs.filter(x => x.status === 'tag').length };
         }
 
+        function pcExtraTags() {
+            const tags = [];
+            const seen = new Set();
+            Array.from(pcTags.values())
+                .concat(splitTags((document.getElementById('pc-newtag') || {}).value || ''))
+                .forEach((t) => { if (!seen.has(tagId(t))) { seen.add(tagId(t)); tags.push(t); } });
+            return tags;
+        }
+
         function confirmPacks(ids, label) {
             pendingPackIds = ids.slice();
-            const pv = previewPacks(ids);
+            pcTags = new Map();
+            const one = ids.length === 1 ? findPack(ids[0]) : null;
+            if (one && one.tag) pcTags.set(tagId(one.tag), one.tag); // the pack's suggestion; tap to drop it
+            const nt = document.getElementById('pc-newtag');
+            if (nt) nt.value = '';
             document.getElementById('pc-title').textContent = 'Add ' + label + '?';
+            renderPackConfirm();
+            document.getElementById('pack-confirm-modal').style.display = 'flex';
+        }
+
+        function renderPackConfirm() {
+            renderTagChips('pc-tag-chips', pcTags, renderPackConfirm);
+            const pv = previewPacks(pendingPackIds, pcExtraTags());
             const parts = [];
             if (pv.fresh) parts.push(pv.fresh + ' new song' + (pv.fresh === 1 ? '' : 's') + ' will be added to your list');
-            if (pv.tagged) parts.push(pv.tagged + ' song' + (pv.tagged === 1 ? '' : 's') + ' you already have will get the pack\'s tag');
+            if (pv.tagged) parts.push(pv.tagged + ' song' + (pv.tagged === 1 ? '' : 's') + ' you already have will get new tags');
             document.getElementById('pc-summary').textContent = parts.length ? parts.join('; ') + '. Your edits are kept.' : 'You already have everything in this pack.';
             const list = document.getElementById('pc-list');
             list.innerHTML = '';
@@ -2157,16 +2209,14 @@
                 n.textContent = x.name;
                 const st = document.createElement('span');
                 st.className = 'pc-status';
-                st.textContent = x.status === 'new' ? 'New' : (x.status === 'tag' ? 'Adds tag' : 'Have it');
+                st.textContent = x.status === 'new' ? 'New' : (x.status === 'tag' ? 'Adds tags' : 'Have it');
                 row.appendChild(n);
                 row.appendChild(st);
                 list.appendChild(row);
             });
             const btn = document.getElementById('pc-add-btn');
-            const total = pv.fresh + pv.tagged;
-            btn.textContent = pv.fresh ? 'Add ' + pv.fresh + ' song' + (pv.fresh === 1 ? '' : 's') : 'Add';
-            btn.style.display = total ? '' : 'none';
-            document.getElementById('pack-confirm-modal').style.display = 'flex';
+            btn.textContent = pv.fresh ? 'Add ' + pv.fresh + ' song' + (pv.fresh === 1 ? '' : 's') : 'Add tags';
+            btn.style.display = (pv.fresh + pv.tagged) ? '' : 'none';
         }
         function closePackConfirm() {
             document.getElementById('pack-confirm-modal').style.display = 'none';
@@ -2174,11 +2224,12 @@
         }
         function applyPackConfirm() {
             const ids = pendingPackIds;
+            const extraTags = pcExtraTags();
             closePackConfirm();
             if (!ids.length) return;
-            if (ids.length === 1) { addPack(ids[0]); return; }
+            if (ids.length === 1) { addPack(ids[0], { extraTags: extraTags }); return; }
             let added = 0;
-            ids.forEach((id) => { added += addPack(id, { quiet: true }); });
+            ids.forEach((id) => { added += addPack(id, { quiet: true, extraTags: extraTags }); });
             afterPacksChanged('✓ Added ' + ids.length + ' packs (' + added + ' new song' + (added === 1 ? '' : 's') + ')');
         }
 
@@ -2287,9 +2338,7 @@
                 const note = document.createElement('div');
                 note.style.cssText = 'padding:20px;color:#8a8f9c;text-align:center;';
                 if (songs.length === 0) {
-                    note.textContent = Array.isArray(window.SONGS)
-                        ? 'No songs yet. Add one under ⚙️ Settings → Add Custom Song, or in index.html.'
-                        : 'Song list failed to load — check index.html for a typo (usually a missing comma or quote) in the SONGS block.';
+                    note.textContent = 'No songs yet. Open ⚙️ Settings → Song Manager to get track packs or search Spotify.';
                 } else {
                     note.textContent = 'No songs have those tags. Tap ✕ to show everything.';
                 }

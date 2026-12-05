@@ -24,10 +24,10 @@ function makeEnv(seed={}) {
 const chipTxt=b=>b.children.map(x=>x.textContent).join('');
 let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console.log((cond?'PASS ':'FAIL ')+label+(extra?'  -> '+extra:'')); };
 
-// ================= 1. repo songs and tags (expectations come from window.SONGS itself,
+// ================= 1. repo songs and tags (expectations come from allPackSongs() itself,
 // so adding songs or tags never breaks these checks)
 { const {sb,run}=makeEnv();
-  const repo=run('window.SONGS');
+  const repo=run('allPackSongs()');
   const songs=sb.buildSongList();
   const N=repo.length;
   const counts=new Map(); repo.forEach(s=>(s.tags||[]).forEach(t=>counts.set(t,(counts.get(t)||0)+1)));
@@ -183,7 +183,7 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('a tile opens the picker with its title', gid('track-modal-title').textContent==='Choose: Power Play');
   run("closeTrackSelector()"); run("editSlot('w2')"); // whistle tile: full list, so the queued group is visible
   const names=run("document.getElementById('track-list').children.filter(r=>r.className!=='list-divider').map(r=>r.children[0].children[0].textContent)");
-  check('queued song is in the queued group, the rest still listed', run("document.getElementById('track-list').children.some(r=>r.className==='list-divider')") && names.length===run('window.SONGS.length'));
+  check('queued song is in the queued group, the rest still listed', run("document.getElementById('track-list').children.some(r=>r.className==='list-divider')") && names.length===run('allPackSongs().length'));
 }
 // ================= start times to the tenth of a second
 { const {run}=makeEnv();
@@ -194,13 +194,13 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
 // ================= situation tiles open pre-filtered to their tag
 { const {gid,run}=makeEnv();
   const rows=()=>run("document.getElementById('track-list').children.filter(r=>r.className!=='list-divider').length");
-  const n=tg=>run(`window.SONGS.filter(s=>(s.tags||[]).includes('${tg}')).length`);
-  run("editSlot('w1')"); check('whistle tile opens the full list', rows()===run('window.SONGS.length') && run('pickerTags.size')===0);
+  const n=tg=>run(`allPackSongs().filter(s=>(s.tags||[]).includes('${tg}')).length`);
+  run("editSlot('w1')"); check('whistle tile opens the full list', rows()===run('allPackSongs().length') && run('pickerTags.size')===0);
   run("closeTrackSelector()");
   for (const [id,tg] of [['gf','Goal For'],['ga','Goal Against'],['pp','Power Play'],['pk','Penalty Kill']]) {
     run(`editSlot('${id}')`);
     const want=n(tg);
-    check(`${tg} tile opens filtered to ${tg}`, want ? (rows()===want && run(`pickerTags.has('${tg.toLowerCase()}')`)) : rows()===run('window.SONGS.length'), rows()+' vs '+want);
+    check(`${tg} tile opens filtered to ${tg}`, want ? (rows()===want && run(`pickerTags.has('${tg.toLowerCase()}')`)) : rows()===run('allPackSongs().length'), rows()+' vs '+want);
     run("closeTrackSelector()");
   }
 }
@@ -210,7 +210,7 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   run("openTrackSelector('x')");
   check('A-Z bar has # plus 26 letters', gid('az-bar').children.length===27, gid('az-bar').children.length);
   const first=run("(()=>{const r=azRowFor('M'); return r&&r.azLetter})()");
-  const names=run("window.SONGS.map(s=>s.name)");
+  const names=run("allPackSongs().map(s=>s.name)");
   const expect=names.map(n=>run(`azLetterOf(${JSON.stringify(n)})`)).filter(l=>l>='M'&&l!=='#').sort()[0];
   check('tapping M jumps to the first song at or after M', first===expect, first+' vs '+expect);
   check('digits file under #', run("azLetterOf('9 to 5')")==='#' && run("azLetterOf(\"'Til Tuesday\")")==='T');
@@ -293,7 +293,7 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
 
 // ================= All-time most played (survives game resets)
 { const {sb,gid,run,store}=makeEnv();
-  const [s1,s2]=run('window.SONGS').slice(0,2);
+  const [s1,s2]=run('allPackSongs()').slice(0,2);
   run(`incrementPlayCount('${s1.uri}','x'); incrementPlayCount('${s2.uri}','y'); incrementPlayCount('${s2.uri}','y')`);
   run("applyClear('played'); resetPlayCounts()");
   const at=JSON.parse(store.get('play_counts_all_time'));
@@ -307,42 +307,42 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('confirmed reset clears all-time counts', store.get('play_counts_all_time')==='{}' && gid('most-played-list').children.length===0);
 }
 
-// ================= Track packs: one song list, filled from packs
+// ================= Track packs: explicit lists, not tied to tags
 { const {sb,store,gid,run}=makeEnv({__empty:true});
-  const repo=run('window.SONGS');
+  const raw=run('window.PACKS'); const packs=run('listPacks()');
   check('a fresh device starts with no songs', run('buildSongList().length')===0);
-  const packs=run('listPacks()');
+  check('every pack in window.PACKS is listed, in order', packs.map(p=>p.id).join()===raw.map(p=>p.id).join() && packs.every((p,i)=>p.starter===(raw[i].starter===true)));
   const starters=packs.filter(p=>p.starter), extras=packs.filter(p=>!p.starter);
-  check('untagged songs are the Between whistles starter pack', packs[0].id==='whistles' && packs[0].starter && packs[0].songs.length===repo.filter(s=>!(s.tags||[]).length).length);
-  const extraTags=['Wild','Halloween'].filter(t=>repo.some(s=>(s.tags||[]).includes(t)));
-  check('Wild and Halloween are track packs, not starters', extras.map(p=>p.tag).sort().join(',')===extraTags.sort().join(',') && !starters.some(p=>extraTags.includes(p.tag)), extras.map(p=>p.label).join(','));
-  const tagsInRepo=new Set(repo.flatMap(s=>s.tags||[]));
-  check('one pack per tag in the built-in list', packs.length===tagsInRepo.size+1, packs.length);
   run("hideSplash()");
   check('first launch offers the packs after the splash', gid('packs-modal').style.display==='flex' && store.get('packs_offered')==='1');
   gid('packs-modal').style.display='none'; run("hideSplash()");
   check('...only once', gid('packs-modal').style.display==='none');
-  const gf=packs.find(p=>p.tag==='Goal For');
-  if (gf) {
-    run(`addPack('tag:goal for')`);
-    const mine=run('buildSongList()');
-    check('adding a pack copies its songs with only that tag', mine.length===gf.songs.length && mine.every(s=>s.tags.size===1 && s.tags.has('goal for')), mine.length);
-    const withStart=gf.songs.find(s=>s.startSec>0);
-    check('pack songs keep their start times', !withStart || mine.find(s=>s.uri===withStart.uri).startSec===withStart.startSec);
-    // user edit survives re-adding
-    run(`customSongs[0].startSec=1.5; customSongs[0].name='My Edit'; saveCustomSongs()`);
-    run(`addPack('tag:goal for')`);
-    check('re-adding a pack never overwrites your edits', run('customSongs[0].name')==='My Edit' && run('customSongs[0].startSec')===1.5 && run('customSongs.length')===gf.songs.length);
-    check('pack shows as added', run(`packHaveCount(findPack('tag:goal for'))`)===gf.songs.length);
-  }
-  run('addAllStarterPacks()');
-  const starterUris=new Set(starters.flatMap(p=>p.songs.map(s=>s.uri)));
-  check('Add all starter packs adds every starter song and skips Wild-only songs', run('customSongs.length')===starterUris.size, run('customSongs.length')+' vs '+starterUris.size);
+  const p0=packs.find(p=>p.songs.some(s=>(s.tags||[]).length>1)) || packs[0];
+  run(`addPack(${JSON.stringify(p0.id)})`);
+  const mine=run('customSongs');
+  check('adding a pack copies its songs with their own tags', mine.length===p0.songs.length && p0.songs.every(s=>{const m=mine.find(x=>x.uri===s.uri); return m && (m.tags||[]).length===(s.tags||[]).length;}));
+  const withStart=p0.songs.find(s=>s.startSec>0);
+  check('pack songs keep their start times', !withStart || mine.find(s=>s.uri===withStart.uri).startSec===withStart.startSec);
+  run(`customSongs[0].startSec=1.5; customSongs[0].name='My Edit'; saveCustomSongs()`);
+  run(`addPack(${JSON.stringify(p0.id)},{extraTags:['Spooky']})`);
+  check('re-adding never overwrites edits, only adds tags', run('customSongs[0].name')==='My Edit' && run('customSongs[0].startSec')===1.5 && run('customSongs.length')===p0.songs.length && run('customSongs.every(s=>s.tags.includes("Spooky"))'));
+  // packs come from window.PACKS, not from tags: a made-up pack works with any songs and no tag
+  run(`window.PACKS=[{id:'mix',name:'My Mix',starter:false,tag:'Party',songs:[{uri:'spotify:track:MIXAAAAAAAAAAAAAAAAAA1',name:'One'},{uri:'spotify:track:MIXBBBBBBBBBBBBBBBBBB2',name:'Two',tags:['Goal For']}]},{id:'mix',name:'Dup id',starter:true,songs:[]}]`);
+  check('duplicate pack ids are ignored', run('listPacks().length')===1);
+  run(`confirmPacks(['mix'],'My Mix')`);
+  check("confirm step pre-selects the pack's suggested tag", run('pcExtraTags().join()')==='Party');
+  gid('pc-tag-chips').children.find(b=>b.textContent==='Party').onclick();
+  check('...which can be dropped', run('pcExtraTags().length')===0);
+  gid('pc-newtag').value='Brand New Tag'; run('renderPackConfirm()');
+  run('applyPackConfirm()');
+  const one=run("customSongs.find(s=>s.name==='One')"), two=run("customSongs.find(s=>s.name==='Two')");
+  check('a typed new tag goes on every song in the pack', one.tags.join()==='Brand New Tag' && two.tags.join()==='Goal For,Brand New Tag', JSON.stringify([one.tags,two.tags]));
+  run(`window.PACKS=${JSON.stringify(raw)}`);
   run('addEveryPack()');
-  const full=run('buildSongList()');
-  check('every pack = the whole built-in list with all its tags', full.length===repo.length && full.every(s=>{const r=repo.find(x=>x.uri===s.uri); return s.tags.size===(r.tags||[]).length;}));
+  const all=run('allPackSongs()');
+  check('every pack = the whole built-in catalog', all.every(s=>run(`customSongs.some(x=>x.uri===${JSON.stringify(s.uri)})`)));
   run('renderPacks()');
-  check('pack screen lists starter and track packs', gid('starter-pack-list').children.length===starters.length && gid('track-pack-list').children.length===Math.max(extras.length,0));
+  check('pack screen lists starter and track packs', gid('starter-pack-list').children.length===starters.length && (extras.length===0 || gid('track-pack-list').children.length===extras.length));
 }
 
 // ================= Adding a pack always asks first
@@ -356,12 +356,10 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('cancel adds nothing', run('customSongs.length')===0 && gid('pack-confirm-modal').style.display==='none');
   gid('starter-pack-list').children[0].onclick(); run('applyPackConfirm()');
   check('confirm adds the pack', run('customSongs.length')===first.songs.length && gid('pack-confirm-modal').style.display==='none');
-  const gf=packs.find(p=>p.tag==='Goal For');
-  if (gf) { // a song in both a whistles... and a tag pack: already-owned songs only gain the tag
-    run("confirmPacks(['tag:goal for'],'Goal For')");
-    const pv=run("previewPacks(['tag:goal for'])");
-    check('preview counts new songs vs tag-only', pv.fresh+pv.tagged===gf.songs.length && pv.songs.length===gf.songs.length);
-    run('closePackConfirm()');
+  const second=packs[1];
+  if (second) {
+    const pv=run(`previewPacks([${JSON.stringify(second.id)}])`);
+    check('preview covers every song in the pack', pv.songs.length===new Set(second.songs.map(s=>s.uri)).size);
   }
   run("confirmPacks(starterPackIds(), 'All starter packs')");
   check('Add all starter packs also asks first', gid('pack-confirm-modal').style.display==='flex' && run('pendingPackIds.length')===packs.filter(p=>p.starter).length);

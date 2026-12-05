@@ -1,8 +1,13 @@
-"""Shared helpers for reading and writing the window.SONGS block in index.html.
+"""Shared helpers for reading and writing the window.PACKS block in index.html.
 
-The song list lives in index.html as a JS array literal, not JSON, so it can
-stay readable and hand-editable. This module reads that block into a plain list
-and renders a list back out in the same style.
+The built-in songs live in index.html as track packs: a JS array literal, not
+JSON, so it can stay readable and hand-editable. This module reads that block
+into plain lists and renders it back out in the same style.
+
+Each pack is { id, name, starter, tag?, songs }. `starter` packs are offered on
+first launch; the rest are extra track packs. `tag` is an optional tag the app
+suggests adding when someone adds the pack. Packs are NOT tied to tags: a pack
+is just a named list of songs, and a song can be in several packs.
 
 Each song is { uri, name, startSec?, tags? }. Tags are plain words such as
 "Goal For". A song with no tags is a between-whistles song.
@@ -42,7 +47,8 @@ LEGACY_TAGS = {
 # Words that mean "no tag": the untagged default is a between-whistles song.
 NO_TAG_WORDS = {"whistles", "betweenwhistles", "whistle", "none", "untagged"}
 
-SONGS_RE = re.compile(r"(window\.SONGS\s*=\s*)(\[.*?\])(\s*;)", re.DOTALL)
+# The block runs from "window.PACKS = [" to the "];" on a line of its own.
+PACKS_RE = re.compile(r"(window\.PACKS\s*=\s*)(\[.*?\n\s*\])(\s*;)", re.DOTALL)
 
 # A JS string, or a bare object key. Tokenizing this way keeps a colon inside a
 # string (spotify:track:...) from being mistaken for a key separator.
@@ -155,12 +161,8 @@ def spotify_url(uri):
     return uri
 
 
-def extract_songs(html):
-    """Pull the window.SONGS array literal out of index.html as a list of dicts."""
-    match = SONGS_RE.search(html)
-    if not match:
-        raise SystemExit("Could not find the window.SONGS block in index.html")
-
+def _parse_js(literal):
+    """A JS array/object literal (single quotes, bare keys, trailing commas) -> Python."""
     def normalize(m):
         text = m.group(0)
         if text[0] == "'":
@@ -169,9 +171,46 @@ def extract_songs(html):
             return text
         return json.dumps(text)
 
-    body = _JS_TOKEN_RE.sub(normalize, match.group(2))
+    body = _JS_TOKEN_RE.sub(normalize, literal)
     body = re.sub(r",(\s*[}\]])", r"\1", body)  # drop trailing commas
     return json.loads(body)
+
+
+def extract_packs(html):
+    """Pull the window.PACKS array literal out of index.html as a list of dicts."""
+    match = PACKS_RE.search(html)
+    if not match:
+        raise SystemExit("Could not find the window.PACKS block in index.html")
+    return _parse_js(match.group(2))
+
+
+def all_songs(packs):
+    """Every song in every pack, once each, in first-seen order.
+
+    A song in several packs keeps the start time and name from its first pack
+    and gathers the tags from all of them. This is the full built-in catalog,
+    used by the track list page, the spreadsheet and the checks.
+    """
+    out, by_uri = [], {}
+    for pack in packs:
+        for song in pack.get("songs", []):
+            have = by_uri.get(song.get("uri"))
+            if have is None:
+                copy = dict(song)
+                if "tags" in copy:
+                    copy["tags"] = list(copy["tags"])
+                by_uri[song.get("uri")] = copy
+                out.append(copy)
+                continue
+            for tag in song.get("tags", []):
+                if tag.lower() not in [t.lower() for t in have.get("tags", [])]:
+                    have.setdefault("tags", []).append(tag)
+    return out
+
+
+def extract_songs(html):
+    """Every built-in song (all packs merged), as a list of dicts."""
+    return all_songs(extract_packs(html))
 
 
 def _js_string(value):
@@ -185,32 +224,41 @@ def _js_string(value):
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def render_songs_block(songs):
-    """Render a songs list as the JS array literal, in index.html's style."""
-    if not songs:
-        return "[]"
+def _render_song(entry):
+    parts = [
+        f"uri: {_js_string(entry['uri'])}",
+        f"name: {_js_string(entry['name'])}",
+    ]
+    if entry.get("startSec"):
+        parts.append(f"startSec: {tidy_seconds(entry['startSec'])}")
+    if entry.get("tags"):
+        tag_list = ", ".join(_js_string(str(t)) for t in entry["tags"])
+        parts.append(f"tags: [{tag_list}]")
+    return "{ " + ", ".join(parts) + " }"
+
+
+def render_packs_block(packs):
+    """Render the packs list as the JS array literal, in index.html's style."""
     lines = ["["]
-    for i, entry in enumerate(songs):
-        parts = [
-            f"uri: {_js_string(entry['uri'])}",
-            f"name: {_js_string(entry['name'])}",
-        ]
-        if entry.get("startSec"):
-            parts.append(f"startSec: {tidy_seconds(entry['startSec'])}")
-        if entry.get("tags"):
-            tag_list = ", ".join(_js_string(str(t)) for t in entry["tags"])
-            parts.append(f"tags: [{tag_list}]")
-        comma = "," if i < len(songs) - 1 else ""
-        lines.append("            { " + ", ".join(parts) + " }" + comma)
+    for i, pack in enumerate(packs):
+        head = [f"id: {_js_string(pack['id'])}", f"name: {_js_string(pack['name'])}",
+                f"starter: {'true' if pack.get('starter') else 'false'}"]
+        if pack.get("tag"):
+            head.append(f"tag: {_js_string(pack['tag'])}")
+        lines.append("            { " + ", ".join(head) + ", songs: [")
+        songs = pack.get("songs", [])
+        for j, entry in enumerate(songs):
+            lines.append("                " + _render_song(entry) + ("," if j < len(songs) - 1 else ""))
+        lines.append("            ] }" + ("," if i < len(packs) - 1 else ""))
     lines.append("        ]")
     return "\n".join(lines)
 
 
-def replace_songs_block(html, songs):
-    """Return index.html with its window.SONGS block replaced by `songs`."""
-    block = render_songs_block(songs)
+def replace_packs_block(html, packs):
+    """Return index.html with its window.PACKS block replaced by `packs`."""
+    block = render_packs_block(packs)
     # A function replacement is used verbatim, so the block needs no escaping.
-    return SONGS_RE.sub(lambda m: m.group(1) + block + m.group(3), html, count=1)
+    return PACKS_RE.sub(lambda m: m.group(1) + block + m.group(3), html, count=1)
 
 
 def songs_by_section(songs):

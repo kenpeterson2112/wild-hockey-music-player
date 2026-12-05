@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the public track list page from the window.SONGS block in index.html.
+"""Generate the public track list page from the track packs (window.PACKS) in index.html.
 
 Writes tracklist/index.html, which GitHub Pages serves at
 <site>/tracklist -- a read-only list of every song currently in the app,
