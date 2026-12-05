@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import Google Form song submissions into the window.SONGS block in index.html.
+"""Import Google Form song submissions into a track pack in index.html (window.PACKS).
 
 Paste the response sheet (headers included) into a file or pipe it in. Columns
 are matched by header name, so column order does not matter and the Timestamp
@@ -14,10 +14,13 @@ Expected headers (matched loosely -- case and punctuation are ignored):
                        song). Old category names still work.
     Start time         optional; m:ss, m:ss.s, or plain seconds (to the tenth)
 
+Every imported song goes into the one pack named with --pack (its id). A song
+already in ANY pack is skipped as a duplicate.
+
 Usage:
-    python scripts/import_songs_tsv.py responses.tsv
-    pbpaste | python scripts/import_songs_tsv.py
-    python scripts/import_songs_tsv.py responses.tsv --dry-run
+    python scripts/import_songs_tsv.py responses.tsv --pack whistles
+    pbpaste | python scripts/import_songs_tsv.py --pack goal-for
+    python scripts/import_songs_tsv.py responses.tsv --pack whistles --dry-run
 """
 
 import argparse
@@ -29,11 +32,12 @@ import sys
 from tracks_io import (
     INDEX_HTML,
     TAG_ORDER,
-    extract_songs,
+    all_songs,
+    extract_packs,
     format_start_time,
     parse_spotify_uri,
     parse_start_time,
-    replace_songs_block,
+    replace_packs_block,
     sort_tags,
     split_tags,
 )
@@ -171,6 +175,11 @@ def main():
         "input", nargs="?", help="TSV/CSV file; reads stdin when omitted"
     )
     parser.add_argument(
+        "--pack",
+        required=True,
+        help="id of the track pack to add the songs to (e.g. whistles, goal-for)",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="report what would change without touching index.html",
@@ -194,11 +203,17 @@ def main():
         text = sys.stdin.read()
 
     html = INDEX_HTML.read_text(encoding="utf-8")
-    songs = extract_songs(html)
-    before = len(songs)
+    packs = extract_packs(html)
+    pack = next((p for p in packs if p.get("id") == args.pack), None)
+    if pack is None:
+        raise SystemExit(f"No pack with id {args.pack!r}. Packs: " + ", ".join(p.get("id") for p in packs))
+    before = len(pack["songs"])
 
     parsed = read_rows(text)
-    added, skipped = merge(songs, parsed, args.allow_duplicates, args.allow_new_tags)
+    # Duplicates are checked against every pack; new songs land in the chosen one.
+    pool = all_songs(packs)
+    added, skipped = merge(pool, parsed, args.allow_duplicates, args.allow_new_tags)
+    pack["songs"].extend(added)
 
     for entry in added:
         start = format_start_time(entry.get("startSec"))
@@ -214,19 +229,19 @@ def main():
         print("\nNothing to add.")
         return
 
-    after = len(songs)
-    print(f"\n{len(added)} added, {len(skipped)} skipped. {before} -> {after} songs.")
+    after = len(pack["songs"])
+    print(f"\n{len(added)} added, {len(skipped)} skipped. Pack {pack['name']!r}: {before} -> {after} songs.")
 
     if args.dry_run:
         print("Dry run — index.html not modified.")
         return
 
-    updated = replace_songs_block(html, songs)
+    updated = replace_packs_block(html, packs)
 
     # Re-parse what we are about to write, so a malformed block never lands in
-    # index.html: a broken SONGS block would take the app down on load.
-    roundtrip = extract_songs(updated)
-    if len(roundtrip) != after:
+    # index.html: a broken PACKS block would lose every track pack.
+    roundtrip = extract_packs(updated)
+    if len(roundtrip) != len(packs) or len(next(p for p in roundtrip if p["id"] == args.pack)["songs"]) != after:
         raise SystemExit("Refusing to write: the rewritten block did not round-trip.")
 
     INDEX_HTML.write_text(updated, encoding="utf-8")

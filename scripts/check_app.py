@@ -2,8 +2,9 @@
 """Safety check to run before every push. Exits non-zero if something is wrong.
 
 Checks:
-  1. The window.SONGS block parses, with no duplicate or malformed links,
-     no blank names, sane start times, and no misspelled tags.
+  1. The window.PACKS block parses: every pack has a unique id, a name and a
+     starter flag, and its songs have no duplicate or malformed links, no blank
+     names, sane start times, and no misspelled tags.
   2. Every <script> block in index.html is valid JavaScript (needs node; the
      check is skipped with a warning if node isn't installed).
   3. Key app features are still in index.html. If one of these disappears, the
@@ -25,7 +26,7 @@ from pathlib import Path
 
 from build_tracklist import OUTPUT as TRACKLIST_HTML
 from build_tracklist import build_page
-from tracks_io import INDEX_HTML, TAG_ORDER, _compact, extract_songs
+from tracks_io import INDEX_HTML, TAG_ORDER, _compact, all_songs, extract_packs
 
 # Features that must survive any edit. Each was lost once when index.html was
 # overwritten from a stale copy; the check makes that impossible to miss.
@@ -52,6 +53,8 @@ LANDMARKS = {
     "packs-modal": "Track packs window (starter packs on first launch)",
     "addAllStarterPacks": "Add all starter packs button",
     "pack-confirm-modal": "confirm step before adding a pack",
+    "pc-tag-chips": "optional tags for a pack in the confirm step",
+    "window.PACKS": "built-in track packs block",
 }
 
 URI_RE = re.compile(r"spotify:track:[A-Za-z0-9]{22}")
@@ -59,20 +62,44 @@ URI_RE = re.compile(r"spotify:track:[A-Za-z0-9]{22}")
 
 def check_songs(html, errors, warnings):
     try:
-        songs = extract_songs(html)
-    except Exception as exc:  # SystemExit from extract_songs, or a JSON error
-        errors.append(f"window.SONGS block does not parse: {exc}")
+        packs = extract_packs(html)
+    except Exception as exc:  # SystemExit from extract_packs, or a JSON error
+        errors.append(f"window.PACKS block does not parse: {exc}")
         return []
 
-    uris = collections.Counter(s.get("uri") for s in songs)
-    for uri, n in uris.items():
+    ids = collections.Counter(p.get("id") for p in packs)
+    for pid, n in ids.items():
         if n > 1:
-            name = next(s.get("name") for s in songs if s.get("uri") == uri)
-            errors.append(f"duplicate song: {name!r} ({uri}) appears {n} times")
+            errors.append(f"pack id {pid!r} is used {n} times; ids must be unique")
+    first_seen = {}
+    for p in packs:
+        plabel = f"pack {p.get('id')!r}"
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", str(p.get("id", ""))):
+            errors.append(f"{plabel}: id should be lowercase letters, digits and dashes, like 'goal-for'")
+        if not str(p.get("name", "")).strip():
+            errors.append(f"{plabel}: blank name")
+        if not isinstance(p.get("starter"), bool):
+            errors.append(f"{plabel}: starter must be true or false")
+        if not isinstance(p.get("songs"), list):
+            errors.append(f"{plabel}: songs must be a list")
+            continue
+        uris = collections.Counter(s.get("uri") for s in p["songs"])
+        for uri, n in uris.items():
+            if n > 1:
+                name = next(s.get("name") for s in p["songs"] if s.get("uri") == uri)
+                errors.append(f"{plabel}: {name!r} ({uri}) appears {n} times in this pack")
+        for s in p["songs"]:
+            other = first_seen.setdefault(s.get("uri"), (p.get("id"), s))
+            if other[0] != p.get("id") and other[1].get("startSec") != s.get("startSec"):
+                warnings.append(
+                    f"{s.get('name')!r} has a different start time in pack {p.get('id')!r} "
+                    f"than in pack {other[0]!r}; the first pack added wins"
+                )
 
+    songs = [dict(s, _pack=p.get("id")) for p in packs if isinstance(p.get("songs"), list) for s in p["songs"]]
     known = {_compact(t): t for t in TAG_ORDER}
-    for i, s in enumerate(songs, 1):
-        label = f"song {i} ({s.get('name')!r})"
+    for s in songs:
+        label = f"pack {s.get('_pack')!r} song {s.get('name')!r}"
         if not URI_RE.fullmatch(str(s.get("uri", ""))):
             errors.append(f"{label}: link must look like spotify:track:<22 characters>, got {s.get('uri')!r}")
         if not str(s.get("name", "")).strip():
@@ -96,7 +123,7 @@ def check_songs(html, errors, warnings):
                 errors.append(f"{label}: tag {tag!r} should be spelled {exact!r}")
             elif not exact:
                 warnings.append(f"{label}: new tag {tag!r} (not in TAG_ORDER; add it there if it's meant to stay)")
-    return songs
+    return all_songs(packs)
 
 
 def check_scripts(html, errors, warnings):

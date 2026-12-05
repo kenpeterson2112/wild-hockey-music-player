@@ -8,10 +8,11 @@ Read this whole file before changing anything.
 
 - **Song updates** (Muse or any agent): adding or removing songs, fixing
   Spotify links, start times, and tags. These edits happen **only** inside the
-  `window.SONGS = [ ... ];` block of `index.html`, plus the regenerated
+  `window.PACKS = [ ... ];` block of `index.html` (the built-in track packs),
+  plus the regenerated
   `tracklist/index.html`.
 - **App changes** (layout, buttons, settings, scripts, styles, anything outside
-  the `window.SONGS` block): done by Claude through a pull request that Ken
+  the `window.PACKS` block): done by Claude through a pull request that Ken
   reviews. If a song update seems to need an app change, stop and ask Ken
   instead of making it.
 
@@ -23,9 +24,34 @@ Read this whole file before changing anything.
    re-upload the whole `index.html`.** A whole-file write from an old copy has
    already wiped out merged features once (Oct 5, commit `3c526f2`).
 
+## Track packs
+
+The app has no built-in song list any more. Each person keeps their own song
+list on their phone, filled from **track packs** and Spotify search. The packs
+live in `window.PACKS`:
+
+```js
+{ id: 'goal-for', name: 'Goal For', starter: true, songs: [
+    { uri: 'spotify:track:...', name: 'Song Title', tags: ['Goal For'] },
+] },
+```
+
+- `id`: lowercase letters, digits and dashes. Unique, and never renamed once
+  people have the pack.
+- `name`: what people see.
+- `starter`: `true` = offered on first launch; `false` = an extra track pack
+  added later (Wild is one).
+- `tag` (optional): a tag the app suggests putting on every song when someone
+  adds the pack. They can drop it or pick another.
+- Packs are **not** tied to tags. A pack is just a list of songs; a song can be
+  in several packs. Keep a song's start time and tags the same in every pack it
+  is in (the check warns if start times differ).
+- Changing a pack only affects people who add it from now on: songs already on
+  someone's phone are theirs and are never changed.
+
 ## Song format
 
-Each song is one line inside `window.SONGS`:
+Each song is one line inside a pack's `songs` list:
 
 ```js
 { uri: 'spotify:track:1A2B3C4D5E6F7G8H9I0J1K', name: 'Song Title', startSec: 92, tags: ['Goal For'] },
@@ -39,8 +65,8 @@ Each song is one line inside `window.SONGS`:
   to start at the beginning.
 - `tags` (optional): a list. Leave it out for a between-whistles song.
 - Every song line ends with a comma except the last one.
-- A song must appear only once. To give it several tags, put them all in its
-  one `tags` list.
+- A song appears only once in a pack. To give it several tags, put them all in
+  its one `tags` list.
 
 ### Tags (exact spelling and capitals)
 

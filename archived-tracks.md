@@ -1,10 +1,10 @@
 # Archived tracks
 
-Songs taken out of the app's track list. They no longer appear in `window.SONGS`
-in `index.html`, so they don't show in the app or on the public track list.
+Songs taken out of the app's track packs. They no longer appear in `window.PACKS`
+in `index.html`, so they aren't offered in the app or on the public track list.
 
-To bring one back, copy its line from the code block into the `window.SONGS`
-block of `index.html` (see `AGENTS.md` for the song format), then run
+To bring one back, copy its line from the code block into a pack's `songs` list
+in the `window.PACKS` block of `index.html` (see `AGENTS.md` for the format), then run
 `python3 scripts/build_tracklist.py` and `sh scripts/check.sh`.
 
 ## Halloween (archived Nov 14, 2026)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export the song list from index.html into a simple spreadsheet.
 
-Reads the window.SONGS block in index.html (the "EDIT YOUR SONGS HERE"
+Reads the window.PACKS block in index.html (the "EDIT YOUR SONGS HERE"
 section) and writes one row per song with the song name, its Spotify link,
 its tags (blank for a between-whistles song), and the start time.
 
@@ -75,7 +75,7 @@ def write_workbook(rows: list, output: Path) -> None:
         row=note_row,
         column=1,
         value=(
-            "Exported from the window.SONGS block in index.html. Tags are blank for a "
+            "Exported from the track packs (window.PACKS) in index.html, each song once. Tags are blank for a "
             "between-whistles song. Start Time is shown as "
             "m:ss (or m:ss.s) and corresponds to the startSec value (in seconds); a blank means the "
             "track plays from the beginning."
