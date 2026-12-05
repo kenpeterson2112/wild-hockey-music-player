@@ -705,6 +705,14 @@
                     <div id="library-reset-status" class="status-line"></div>
                 </details>
 
+                <!-- TEMPORARY dev tool: remove this block and devResetAll() when done testing -->
+                <details class="settings-more">
+                    <summary>🛠 Developer</summary>
+                    <p>Start over as if this were a brand-new phone: deletes every song in your list, empties the soundboard and played list, and shows the track packs welcome again. Your Spotify login, playback device and all-time play counts are kept. Export first if you want a backup.</p>
+                    <button class="settings-btn-action ed-delete" id="dev-reset-btn" onclick="devResetAll()">Reset everything</button>
+                    <div id="dev-reset-status" class="status-line"></div>
+                </details>
+
             </div>
         </div>
     </div>
@@ -1431,6 +1439,41 @@
             updateClearBtn();
             if (playedCount() === 0 && queuedCount() === 0) closeClearModal();
             else refreshClearModal();
+        }
+
+        // TEMPORARY dev tool (Settings → Developer). Two taps: arm, then reset.
+        let devResetArmed = false;
+        function devResetAll() {
+            const btn = document.getElementById('dev-reset-btn');
+            const st = document.getElementById('dev-reset-status');
+            if (!devResetArmed) {
+                devResetArmed = true;
+                if (btn) btn.textContent = 'Tap again to reset everything';
+                if (st) { st.textContent = '⚠ Deletes all ' + customSongs.length + ' songs in your list.'; st.style.color = '#ff7c8c'; }
+                setTimeout(() => {
+                    if (!devResetArmed) return;
+                    devResetArmed = false;
+                    if (btn) btn.textContent = 'Reset everything';
+                    if (st) st.textContent = '';
+                }, 4000);
+                return;
+            }
+            devResetArmed = false;
+            customSongs = [];
+            saveCustomSongs();
+            playCounts = {};
+            lsSet('play_counts', JSON.stringify(playCounts));
+            queueState = {};
+            activeSlotId = null;
+            saveQueue();
+            renderQueue();
+            updateClearBtn();
+            updateLibraryCount();
+            lsRemove('packs_offered');
+            if (btn) btn.textContent = 'Reset everything';
+            if (st) st.textContent = '';
+            closeSettings();
+            openPacks(true);
         }
 
         function resetPlayCounts() {
