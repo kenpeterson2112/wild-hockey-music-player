@@ -16,6 +16,9 @@ function makeEnv(seed={}) {
   const win={location:{origin:'x',pathname:'/'},history:{replaceState(){}},localStorage,addEventListener(){},crypto:{getRandomValues:a=>a,subtle:{digest:async()=>new ArrayBuffer(32)}}};
   const sb={window:win,document,localStorage,fetch:()=>Promise.resolve({ok:true,status:204,json:async()=>({})}),alert:m=>{sb.__alert=m},console:{log:console.log,error(){}},setInterval:()=>0,setTimeout:(f)=>{f&&f();return 0},clearTimeout(){},clearInterval(){},crypto:win.crypto,btoa:s=>Buffer.from(s,'binary').toString('base64'),TextEncoder,URL,URLSearchParams,encodeURIComponent,Blob:class{}};
   sb.globalThis=sb; vm.createContext(sb); vm.runInContext(code,sb); sb.accessToken='tok';
+  // A device that has added every pack sees the whole built-in list (the old default),
+  // unless the test brings its own song data.
+  if (!('custom_songs' in seed) && !('custom_tracks' in seed) && !seed.__empty) vm.runInContext('addEveryPack()',sb);
   return {sb,store,gid,run:e=>vm.runInContext(e,sb)};
 }
 const chipTxt=b=>b.children.map(x=>x.textContent).join('');
@@ -102,8 +105,8 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   gid('custom-start-input').value='1:05';
   gid('custom-newtag-input').value='Hype, goal for';   // goal for duplicates a selected chip
   run('addCustomTrack()');
-  const cs=JSON.parse(store.get('custom_songs'));
-  check('song saved with link, start time and combined tags', cs.length===1 && cs[0].uri==='spotify:track:NEWAAAAAAAAAAAAAAAAAA1' && cs[0].startSec===65 && cs[0].tags.join(',')==='Goal For,Power Play,Hype', JSON.stringify(cs[0]));
+  const cs=JSON.parse(store.get('custom_songs')); const nw=cs.find(x=>x.uri==='spotify:track:NEWAAAAAAAAAAAAAAAAAA1');
+  check('song saved with link, start time and combined tags', nw && nw.startSec===65 && nw.tags.join(',')==='Goal For,Power Play,Hype', JSON.stringify(nw));
   check('status confirms it', gid('custom-add-status').textContent.includes('Added "Brand New"'), gid('custom-add-status').textContent);
   check('form cleared and chips reset', gid('custom-name-input').value==='' && !gid('custom-tag-chips').children.some(b=>b.className.includes('active')));
   check('new tag shows up as a chip for next time', gid('custom-tag-chips').children.some(b=>b.textContent==='Hype'));
@@ -120,8 +123,9 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   gid('custom-link-input').value='nonsense'; gid('custom-name-input').value='X'; run('addCustomTrack()');
   check('bad link refused', /doesn't look like/.test(gid('custom-add-status').textContent));
   // removing a custom song from the picker data
+  const before=JSON.parse(store.get('custom_songs')).length;
   run("removeCustomByUri('spotify:track:NEWAAAAAAAAAAAAAAAAAA1')");
-  check('custom song removal', JSON.parse(store.get('custom_songs')).length===1);
+  check('song removal', JSON.parse(store.get('custom_songs')).length===before-1);
 }
 
 // ================= 4. export / import
@@ -291,6 +295,44 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('cancelled reset keeps all-time counts', Object.keys(JSON.parse(store.get('play_counts_all_time'))).length===2);
   sb.confirm=()=>true; run('resetAllTimeCounts()');
   check('confirmed reset clears all-time counts', store.get('play_counts_all_time')==='{}' && gid('most-played-list').children.length===0);
+}
+
+// ================= Track packs: one song list, filled from packs
+{ const {sb,store,gid,run}=makeEnv({__empty:true});
+  const repo=run('window.SONGS');
+  check('a fresh device starts with no songs', run('buildSongList().length')===0);
+  const packs=run('listPacks()');
+  const starters=packs.filter(p=>p.starter), extras=packs.filter(p=>!p.starter);
+  check('untagged songs are the Between whistles starter pack', packs[0].id==='whistles' && packs[0].starter && packs[0].songs.length===repo.filter(s=>!(s.tags||[]).length).length);
+  const hasWild=repo.some(s=>(s.tags||[]).includes('Wild'));
+  check('Wild is a track pack, not a starter', !hasWild || (extras.length===1 && extras[0].tag==='Wild' && !starters.some(p=>p.tag==='Wild')), extras.map(p=>p.label).join(','));
+  const tagsInRepo=new Set(repo.flatMap(s=>s.tags||[]));
+  check('one pack per tag in the built-in list', packs.length===tagsInRepo.size+1, packs.length);
+  run("hideSplash()");
+  check('first launch offers the packs after the splash', gid('packs-modal').style.display==='flex' && store.get('packs_offered')==='1');
+  gid('packs-modal').style.display='none'; run("hideSplash()");
+  check('...only once', gid('packs-modal').style.display==='none');
+  const gf=packs.find(p=>p.tag==='Goal For');
+  if (gf) {
+    run(`addPack('tag:goal for')`);
+    const mine=run('buildSongList()');
+    check('adding a pack copies its songs with only that tag', mine.length===gf.songs.length && mine.every(s=>s.tags.size===1 && s.tags.has('goal for')), mine.length);
+    const withStart=gf.songs.find(s=>s.startSec>0);
+    check('pack songs keep their start times', !withStart || mine.find(s=>s.uri===withStart.uri).startSec===withStart.startSec);
+    // user edit survives re-adding
+    run(`customSongs[0].startSec=1.5; customSongs[0].name='My Edit'; saveCustomSongs()`);
+    run(`addPack('tag:goal for')`);
+    check('re-adding a pack never overwrites your edits', run('customSongs[0].name')==='My Edit' && run('customSongs[0].startSec')===1.5 && run('customSongs.length')===gf.songs.length);
+    check('pack shows as added', run(`packHaveCount(findPack('tag:goal for'))`)===gf.songs.length);
+  }
+  run('addAllStarterPacks()');
+  const starterUris=new Set(starters.flatMap(p=>p.songs.map(s=>s.uri)));
+  check('Add all starter packs adds every starter song and skips Wild-only songs', run('customSongs.length')===starterUris.size, run('customSongs.length')+' vs '+starterUris.size);
+  run('addEveryPack()');
+  const full=run('buildSongList()');
+  check('every pack = the whole built-in list with all its tags', full.length===repo.length && full.every(s=>{const r=repo.find(x=>x.uri===s.uri); return s.tags.size===(r.tags||[]).length;}));
+  run('renderPacks()');
+  check('pack screen lists starter and track packs', gid('starter-pack-list').children.length===starters.length && gid('track-pack-list').children.length===Math.max(extras.length,0));
 }
 
 console.log(`\n${ok} passed, ${bad} failed`);

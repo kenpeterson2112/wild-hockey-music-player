@@ -46,6 +46,8 @@ LANDMARKS = {
     "play_counts_all_time": "all-time most played tracker",
     "pregame-btn-wild": "Wild pregame button",
     "pregame-btn-nighthawks": "Nighthawks pregame button",
+    "packs-modal": "Track packs window (starter packs on first launch)",
+    "addAllStarterPacks": "Add all starter packs button",
 }
 
 URI_RE = re.compile(r"spotify:track:[A-Za-z0-9]{22}")
