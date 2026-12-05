@@ -453,6 +453,14 @@
         .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .settings-section .settings-grid .settings-btn-action { margin-top: 0; padding: 14px 8px; font-size: 0.9rem; }
         .status-line:empty { display: none; }
+        .packs-intro { color: #c9ccd4; margin: 4px 0 10px; }
+        .pack-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+        .pack-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+            padding: 12px 14px; border-radius: 12px; border: 1px solid #2c3140; background: #1b1f2a; color: #f4f6fa;
+            font-size: 0.95rem; text-align: left; cursor: pointer; }
+        .pack-row.added { opacity: 0.6; cursor: default; }
+        .pack-row .pack-name { font-weight: 700; color: var(--tc, #f4f6fa); padding: 2px 8px; border-radius: 999px; }
+        .pack-row .pack-meta { color: #8a8f9c; font-size: 0.82rem; white-space: nowrap; }
         .clear-hint { margin: 0 0 12px 0; font-size: 0.85rem; color: #8a8f9c; }
         .clear-opt {
             width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; text-align: left;
@@ -650,6 +658,7 @@
                         <button class="settings-btn-action" onclick="resyncSpotify()">Reconnect Spotify</button>
                         <button class="settings-btn-action" onclick="cacheBuiltInPregame(true)">Save sounds offline</button>
                         <button class="settings-btn-action" onclick="openAddSong()">➕ Add a song</button>
+                        <button class="settings-btn-action" onclick="openPacks(false)">📦 Track packs</button>
                     </div>
                     <div id="reset-status" class="status-line"></div>
                     <div id="spotify-conn-status" class="status-line"></div>
@@ -666,7 +675,7 @@
 
                 <details class="settings-more">
                     <summary>Backup &amp; share my songs</summary>
-                    <p>Songs you add live only on this device. <b>Export</b> to back them up or send them to be added to the built-in list, then <b>Reset</b> so this device mirrors the built-in list.</p>
+                    <p>Your song list lives only on this device. <b>Export</b> to back it up or move it to another phone. <b>Reset</b> empties it so you can start over from the track packs.</p>
                     <div id="library-count" class="status-line"></div>
                     <button class="settings-btn-action" onclick="exportCustomTracks()">Export custom songs</button>
                     <input type="file" id="import-file-input" accept="application/json,.json" onchange="handleImportFileSelect()">
@@ -701,8 +710,34 @@
         </div>
     </div>
 
+    <div id="packs-modal" class="modal" style="display: none;">
+        <div class="modal-content track-modal-content">
+            <div class="modal-header">
+                <span class="modal-title">Track packs</span>
+                <button class="modal-close" onclick="closePacks()">✕</button>
+            </div>
+            <div class="settings-body">
+                <p id="packs-intro" class="packs-intro"></p>
+                <div class="settings-section">
+                    <h3>Starter packs</h3>
+                    <div id="starter-pack-list" class="pack-list"></div>
+                    <button id="add-all-starters" class="settings-btn-action" onclick="addAllStarterPacks()">Add all starter packs</button>
+                </div>
+                <div class="settings-section">
+                    <h3>Track packs</h3>
+                    <div id="track-pack-list" class="pack-list"></div>
+                </div>
+                <div id="packs-status" class="status-line"></div>
+                <button class="settings-btn-action" onclick="closePacks()">Done</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ============================================================
          EDIT YOUR SONGS HERE.
+         This list is the source of the TRACK PACKS: each tag is a pack,
+         and the untagged songs are the Between whistles pack. Users copy
+         packs into their own on-device list, which is what the app plays.
          One list. Each song is:
              { uri: 'spotify:track:XXXXX', name: 'Song Title' }
          Optional start time in seconds, so playback skips an intro:
@@ -1024,6 +1059,7 @@
             splashState = 'hidden';
             const el = document.getElementById('splash');
             if (el) el.style.display = 'none';
+            try { maybeOfferPacks(); } catch (e) {}
         }
 
         // -> { ok: true, device: 'name' } or { ok: false, reason: 'nodevice' | 'offline' | 'auth' }
@@ -1352,6 +1388,7 @@
             const name = typeof entry.name === 'string' ? entry.name.trim() : '';
             if (!uri || !name) return null;
             const out = { uri: uri, name: name };
+            if (typeof entry.artist === 'string' && entry.artist.trim()) out.artist = entry.artist.trim();
             if (typeof entry.startSec === 'number' && entry.startSec > 0) out.startSec = roundTenth(entry.startSec);
             const tags = splitTags(Array.isArray(entry.tags) ? entry.tags.join(';') : '');
             if (tags.length) out.tags = tags;
@@ -1660,7 +1697,7 @@
             saveCustomSongs();
             disarmReset();
             updateLibraryCount();
-            setStatus('✓ Cleared ' + n + ' on-device song' + (n === 1 ? '' : 's') + ' — the app now shows built-in songs only.', true);
+            setStatus('✓ Cleared ' + n + ' song' + (n === 1 ? '' : 's') + '. Your list is empty: add songs from Track packs.', true);
         }
 
         function openSettings() {
@@ -1715,11 +1752,148 @@
                     if (disp && !song.tags.has(tagId(disp))) song.tags.set(tagId(disp), disp);
                 });
             };
-            (Array.isArray(window.SONGS) ? window.SONGS : []).forEach(t => add(t, false));
+            // Every song is one the user added (by hand or from a track pack). The
+            // built-in window.SONGS list is only the source of the packs now.
             customSongs.forEach(t => add(t, true));
             return Array.from(byUri.values()).sort(
                 (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
             );
+        }
+
+        // --- TRACK PACKS ---
+        // Packs are built from the window.SONGS list: one pack per tag, plus one for the
+        // untagged (between whistles) songs. Starter packs are offered on first launch;
+        // track packs (TRACK_PACK_TAGS) are extras you add later. Adding a pack copies its
+        // songs into your own list carrying just that pack's tag, so a song in two packs
+        // picks up both tags once both packs are added. Your edits are never overwritten:
+        // a song you already have only gains the pack's tag.
+        const TRACK_PACK_TAGS = ['Wild'];
+        const WHISTLES_PACK = 'whistles';
+
+        function listPacks() {
+            const repo = Array.isArray(window.SONGS) ? window.SONGS : [];
+            const byTag = new Map();
+            const untagged = [];
+            repo.forEach((s) => {
+                const tags = splitTags(Array.isArray(s.tags) ? s.tags.join(';') : '');
+                if (!tags.length) untagged.push(s);
+                tags.forEach((t) => {
+                    const id = tagId(t);
+                    if (!byTag.has(id)) byTag.set(id, { id: 'tag:' + id, tag: t, label: t, songs: [] });
+                    byTag.get(id).songs.push(s);
+                });
+            });
+            const order = DEFAULT_TAGS.map(tagId);
+            const rank = id => { const i = order.indexOf(id); return i === -1 ? order.length : i; };
+            const tagPacks = Array.from(byTag.entries())
+                .sort((a, b) => (rank(a[0]) - rank(b[0])) || a[1].tag.localeCompare(b[1].tag))
+                .map(e => e[1]);
+            const trackIds = TRACK_PACK_TAGS.map(tagId);
+            const packs = [];
+            if (untagged.length) packs.push({ id: WHISTLES_PACK, tag: null, label: 'Between whistles', songs: untagged });
+            tagPacks.forEach(pk => packs.push(pk));
+            packs.forEach((pk) => { pk.starter = !(pk.tag && trackIds.includes(tagId(pk.tag))); });
+            return packs;
+        }
+
+        function findPack(id) { return listPacks().find(pk => pk.id === id) || null; }
+
+        // The pack's songs as they land in your list: no start time lost, only the pack's tag.
+        function packSongs(pack) {
+            return pack.songs.map((s) => {
+                const song = cleanSong({ uri: s.uri, name: s.name, startSec: s.startSec, artist: s.artist });
+                if (song && pack.tag) song.tags = [pack.tag];
+                return song;
+            }).filter(Boolean);
+        }
+
+        // -> how many of the pack's songs are already in your list (with the pack's tag)
+        function packHaveCount(pack) {
+            const mine = new Map(customSongs.map(s => [s.uri, s]));
+            return pack.songs.filter((s) => {
+                const have = mine.get(parseSpotifyTrackId(s.uri));
+                if (!have) return false;
+                return !pack.tag || (have.tags || []).some(t => tagId(t) === tagId(pack.tag));
+            }).length;
+        }
+
+        // -> number of songs that were new to your list
+        function addPack(id, opts) {
+            const pack = findPack(id);
+            if (!pack) return 0;
+            let added = 0;
+            packSongs(pack).forEach((song) => { if (addSongTo(customSongs, song)) added++; });
+            saveCustomSongs();
+            if (!(opts && opts.quiet)) afterPacksChanged('✓ Added ' + pack.label + (added ? ' (' + added + ' new song' + (added === 1 ? '' : 's') + ')' : ''));
+            return added;
+        }
+
+        function addAllStarterPacks() {
+            let added = 0;
+            listPacks().filter(pk => pk.starter).forEach((pk) => { added += addPack(pk.id, { quiet: true }); });
+            afterPacksChanged('✓ Added every starter pack (' + added + ' new song' + (added === 1 ? '' : 's') + ')');
+            return added;
+        }
+
+        function addEveryPack() { // starter and track packs (used by tests and handy for a full reset)
+            listPacks().forEach((pk) => addPack(pk.id, { quiet: true }));
+        }
+
+        function afterPacksChanged(msg) {
+            renderPacks();
+            const st = document.getElementById('packs-status');
+            if (st && msg) { st.textContent = msg; st.style.color = '#4fd98a'; }
+            updateLibraryCount();
+            if (document.getElementById('track-modal').style.display === 'flex') renderSongPicker();
+        }
+
+        function renderPacks() {
+            const fill = (boxId, packs) => {
+                const box = document.getElementById(boxId);
+                if (!box) return;
+                box.innerHTML = '';
+                packs.forEach((pk) => {
+                    const have = packHaveCount(pk);
+                    const done = have === pk.songs.length;
+                    const row = document.createElement('button');
+                    row.className = 'pack-row' + (done ? ' added' : '');
+                    const name = document.createElement('span');
+                    name.className = 'pack-name' + (pk.tag ? tagColorClass(tagId(pk.tag)) : '');
+                    name.textContent = pk.label;
+                    const meta = document.createElement('span');
+                    meta.className = 'pack-meta';
+                    meta.textContent = pk.songs.length + ' song' + (pk.songs.length === 1 ? '' : 's')
+                        + (done ? ' · ✓ Added' : (have ? ' · ' + have + ' already yours · Add the rest' : ' · Add'));
+                    row.appendChild(name);
+                    row.appendChild(meta);
+                    row.onclick = () => { if (!done) addPack(pk.id); };
+                    box.appendChild(row);
+                });
+                if (!packs.length) box.textContent = 'None yet.';
+            };
+            const packs = listPacks();
+            fill('starter-pack-list', packs.filter(pk => pk.starter));
+            fill('track-pack-list', packs.filter(pk => !pk.starter));
+            const allBtn = document.getElementById('add-all-starters');
+            if (allBtn) allBtn.style.display = packs.filter(pk => pk.starter).every(pk => packHaveCount(pk) === pk.songs.length) ? 'none' : '';
+        }
+
+        function openPacks(firstRun) {
+            lsSet('packs_offered', '1');
+            const intro = document.getElementById('packs-intro');
+            if (intro) intro.textContent = firstRun
+                ? 'Welcome! Your song list starts empty. Add the starter packs you want; you can add more, edit or delete songs any time.'
+                : 'Add a pack to copy its songs into your list. Songs you already have keep your edits and just gain the pack\'s tag.';
+            const st = document.getElementById('packs-status');
+            if (st) st.textContent = '';
+            renderPacks();
+            document.getElementById('packs-modal').style.display = 'flex';
+        }
+        function closePacks() { document.getElementById('packs-modal').style.display = 'none'; }
+
+        // First launch of this version: offer the packs once, after the splash clears.
+        function maybeOfferPacks() {
+            if (lsGet('packs_offered') == null) openPacks(true);
         }
 
         // Picker state: which tags are selected (all must match) and the played filter.
@@ -1851,7 +2025,6 @@
 
                 const subParts = [];
                 if (queuedBy.has(uri)) subParts.push('In ' + queuedBy.get(uri).join(' + '));
-                if (song.inCustom && !song.inRepo) subParts.push('Custom');
                 if (startMs > 0) subParts.push(`starts at ${startSec}s`);
                 // Always add the detail line (blank when there's nothing to say) so rows match
                 const subEl = document.createElement('div');
@@ -1881,19 +2054,6 @@
                     badge.className = 'play-count';
                     badge.textContent = count + 'x';
                     right.appendChild(badge);
-                }
-
-                if (song.inCustom) {
-                    const del = document.createElement('button');
-                    del.className = 'track-remove';
-                    del.textContent = '✕';
-                    del.title = 'Remove this custom song';
-                    del.onclick = (e) => {
-                        e.stopPropagation();
-                        removeCustomByUri(uri);
-                        renderSongPicker(); // refresh list
-                    };
-                    right.appendChild(del);
                 }
 
                 if (right.childNodes.length) item.appendChild(right);
