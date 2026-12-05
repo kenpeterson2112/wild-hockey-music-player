@@ -60,6 +60,14 @@
         .splash-detail { font-size: 0.98rem; line-height: 1.45; color: #8b93a3; max-width: 30ch; min-height: 2.9em; }
         .splash-actions { display: none; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; margin-top: 10px; }
         .splash.fail .splash-actions { display: flex; }
+        .splash-devices { display: none; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; margin-top: 10px; }
+        .splash.choose .splash-devices { display: flex; }
+        .splash-device { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 16px;
+            border-radius: 14px; border: 1px solid #2c3140; background: #1f2430; color: #f4f6fa; text-align: left; cursor: pointer; }
+        .splash-device.current { border-color: #4fd98a; }
+        .splash-device .sd-name { font-size: 1.05rem; font-weight: 700; }
+        .splash-device .sd-meta { font-size: 0.82rem; color: #8b93a3; margin-top: 2px; }
+        .splash-device .sd-check { color: #4fd98a; font-size: 1.2rem; font-weight: 700; }
         .splash-btn { padding: 16px; font-size: 1.05rem; background: #1f2430; color: #f4f6fa; }
         .splash-btn.primary { background: #4fd98a; color: #0b0e13; }
 
@@ -581,6 +589,7 @@
         <div class="splash-icon" aria-hidden="true"></div>
         <div id="splash-msg" class="splash-msg">Checking Spotify…</div>
         <div id="splash-detail" class="splash-detail"></div>
+        <div id="splash-devices" class="splash-devices"></div>
         <div class="splash-actions">
             <button id="splash-primary" class="splash-btn primary" onclick="splashPrimary()">Check again</button>
             <button class="splash-btn" onclick="hideSplash()">Continue without Spotify</button>
@@ -1163,7 +1172,7 @@
             const el = document.getElementById('splash');
             if (!el) return;
             splashState = state;
-            el.className = 'splash ' + (state === 'checking' || state === 'ok' ? state : 'fail');
+            el.className = 'splash ' + (state === 'checking' || state === 'ok' || state === 'choose' ? state : 'fail');
             el.style.display = 'flex';
             document.getElementById('splash-msg').textContent = msg;
             document.getElementById('splash-detail').textContent = detail || '';
@@ -1179,7 +1188,7 @@
             try { maybeOfferPacks(); } catch (e) {}
         }
 
-        // -> { ok: true, device: 'name' } or { ok: false, reason: 'nodevice' | 'offline' | 'auth' }
+        // -> { ok: true, device: 'name', target, devices } or { ok: false, reason: 'nodevice' | 'offline' | 'auth' }
         async function checkSpotifyReady() {
             if (!(await ensureFreshToken())) return { ok: false, reason: 'auth' };
             const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -1201,7 +1210,7 @@
             try { const data = await res.json(); list = (data && data.devices) || []; } catch (e) { list = []; }
             // Same choice playback makes: the pinned device if it is there, else the active one
             const target = list.find(d => d.id === selectedDeviceId) || list.find(d => d.is_active) || list[0];
-            return target ? { ok: true, device: target.name || 'Spotify' } : { ok: false, reason: 'nodevice' };
+            return target ? { ok: true, device: target.name || 'Spotify', target: target, devices: list } : { ok: false, reason: 'nodevice' };
         }
 
         async function runStartupCheck() {
@@ -1212,9 +1221,10 @@
                 let result;
                 try { result = await checkSpotifyReady(); } catch (e) { result = { ok: false, reason: 'offline' }; }
                 if (run !== splashRun) return; // dismissed, or a newer check took over
-                if (result.ok) {
-                    setSplash('ok', 'Connection successful!', 'Ready to play on ' + result.device);
-                    splashTimer = setTimeout(hideSplash, SPLASH_OK_MS);
+                if (result.ok && result.devices && result.devices.length > 1) {
+                    showSplashDevices(result.devices, result.target);
+                } else if (result.ok) {
+                    splashReady(result.device);
                 } else {
                     const p = SPLASH_PROBLEMS[result.reason] || SPLASH_PROBLEMS.offline;
                     setSplash(result.reason, p.msg, p.detail, p.button);
@@ -1224,6 +1234,49 @@
                 console.error('Startup check failed:', err);
                 hideSplash();
             }
+        }
+
+        function splashReady(name) {
+            setSplash('ok', 'Connection successful!', 'Ready to play on ' + name);
+            splashTimer = setTimeout(hideSplash, SPLASH_OK_MS);
+        }
+
+        // More than one Spotify device: ask which one should play before the soundboard
+        // shows. The current pick (pinned, else active) is marked; tapping one pins it,
+        // the same as choosing it in Settings → Playback device.
+        function showSplashDevices(devices, current) {
+            setSplash('choose', 'Which device should play?', 'Spotify is open on ' + devices.length + ' devices. Tap the one for this game.');
+            const box = document.getElementById('splash-devices');
+            box.innerHTML = '';
+            devices.forEach((d) => {
+                const isCur = current && d.id === current.id;
+                const b = document.createElement('button');
+                b.className = 'splash-device' + (isCur ? ' current' : '');
+                const info = document.createElement('div');
+                const n = document.createElement('div');
+                n.className = 'sd-name';
+                n.textContent = d.name || 'Unknown device';
+                const m = document.createElement('div');
+                m.className = 'sd-meta';
+                m.textContent = (d.type || 'Device') + (d.is_active ? ' · active now' : '') + (d.id === selectedDeviceId ? ' · last used here' : '');
+                info.appendChild(n);
+                info.appendChild(m);
+                b.appendChild(info);
+                if (isCur) {
+                    const c = document.createElement('span');
+                    c.className = 'sd-check';
+                    c.textContent = '✓';
+                    b.appendChild(c);
+                }
+                b.onclick = () => chooseSplashDevice(d);
+                box.appendChild(b);
+            });
+        }
+
+        function chooseSplashDevice(d) {
+            if (splashState !== 'choose') return;
+            selectDevice(d.id, d.name || 'Spotify');
+            splashReady(d.name || 'Spotify');
         }
 
         // The splash's main button: sign in again when that is the problem, else re-check
