@@ -370,5 +370,19 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('nothing left to add hides the Add button', gid('pc-add-btn').style.display==='none' && /already have everything/.test(gid('pc-summary').textContent));
 }
 
+// ================= Developer: Reset everything (temporary)
+{ const {sb,store,gid,run}=makeEnv();
+  run("assignSlot('gf',{uri:'spotify:track:57bgtoPSgt236HzfBOd8kj',name:'Thunderstruck'})");
+  store.set('packs_offered','1'); store.set('spotify_device_id','dev1');
+  const n=run('customSongs.length');
+  sb.setTimeout=()=>0; vm.runInContext('setTimeout=globalThis.setTimeout',sb);
+  run('devResetAll()');
+  check('first tap only arms', run('customSongs.length')===n && n>0 && /again/.test(gid('dev-reset-btn').textContent));
+  run('devResetAll()');
+  check('second tap empties songs, soundboard and played list', run('customSongs.length')===0 && store.get('custom_songs')==='[]' && JSON.parse(store.get('queue_slots')||'{}').gf===undefined && store.get('play_counts')==='{}');
+  check('...keeps the Spotify login and device', store.get('spotify_access_token')==='tok' && store.get('spotify_device_id')==='dev1');
+  check('...and shows the packs welcome again', gid('packs-modal').style.display==='flex' && store.get('packs_offered')==='1' && /Welcome/.test(gid('packs-intro').textContent));
+}
+
 console.log(`\n${ok} passed, ${bad} failed`);
 if (bad) process.exit(1);

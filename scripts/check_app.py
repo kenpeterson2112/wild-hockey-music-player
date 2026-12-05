@@ -55,6 +55,7 @@ LANDMARKS = {
     "pack-confirm-modal": "confirm step before adding a pack",
     "pc-tag-chips": "optional tags for a pack in the confirm step",
     "window.PACKS": "built-in track packs block",
+    "devResetAll": "TEMPORARY Developer > Reset everything (remove from here when the button goes)",
 }
 
 URI_RE = re.compile(r"spotify:track:[A-Za-z0-9]{22}")
