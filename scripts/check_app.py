@@ -32,7 +32,10 @@ from tracks_io import INDEX_HTML, TAG_ORDER, _compact, extract_songs
 LANDMARKS = {
     "openClearModal": "Clear button (played list / soundboard)",
     "nowPlayingTap": "red 'No Spotify' Now Playing bar",
-    "openAddSong": "Add a song window",
+    "openAddSong": "Add a song (opens the Song Manager)",
+    "song-manager-modal": "Song Manager screen",
+    "song-editor-modal": "song editor (start time, preview, tags, delete)",
+    "runSongSearch": "Spotify search to add songs",
     "settings-grid": "Settings Game Tools grid",
     "track-modal-content": "fixed-size song picker",
     "chip-clear": "tag chip clear (X) button",
@@ -48,6 +51,7 @@ LANDMARKS = {
     "pregame-btn-nighthawks": "Nighthawks pregame button",
     "packs-modal": "Track packs window (starter packs on first launch)",
     "addAllStarterPacks": "Add all starter packs button",
+    "pack-confirm-modal": "confirm step before adding a pack",
 }
 
 URI_RE = re.compile(r"spotify:track:[A-Za-z0-9]{22}")

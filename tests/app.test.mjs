@@ -87,45 +87,62 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('once migrated, an emptied list is not re-filled from the old data', again.run('customSongs.length')===0);
 }
 
-// ================= 3. Add Custom Song form
-{ const {sb,store,gid,run}=makeEnv();
-  // tag chips offered: standard tags even though some have zero songs
-  run('renderAddTagChips()');
-  const offered=gid('custom-tag-chips').children.map(b=>b.textContent);
-  const dc=new Map(run('DEFAULT_TAGS').map(t=>[t,0])); run('window.SONGS').forEach(x=>(x.tags||[]).forEach(t=>dc.set(t,(dc.get(t)||0)+1)));
-  const LBL=run('TAG_LABEL'); const expectOffered=[...dc.keys()].sort((a,b)=>(dc.get(b)-dc.get(a))||a.localeCompare(b)).map(t=>LBL[t.toLowerCase()]||t);
-  check('form offers every tag, most songs first', offered.join(',')===expectOffered.join(','), offered.join(','));
-  // select two chips + a new tag, set link/name/start
-  gid('custom-tag-chips').children.find(b=>b.textContent==='Goal For').onclick();
-  gid('custom-tag-chips').children.find(b=>b.textContent==='Power Play').onclick();
-  const active=gid('custom-tag-chips').children.filter(b=>b.className.includes('active')).map(b=>b.textContent);
-  check('chips multi-select', active.length===2 && active.includes('Power Play') && active.includes('Goal For'), active.join(','));
-  gid('custom-link-input').value='https://open.spotify.com/track/NEWAAAAAAAAAAAAAAAAAA1?si=zz';
-  gid('custom-name-input').value='Brand New';
-  gid('custom-start-input').value='1:05';
-  gid('custom-newtag-input').value='Hype, goal for';   // goal for duplicates a selected chip
-  run('addCustomTrack()');
-  const cs=JSON.parse(store.get('custom_songs')); const nw=cs.find(x=>x.uri==='spotify:track:NEWAAAAAAAAAAAAAAAAAA1');
-  check('song saved with link, start time and combined tags', nw && nw.startSec===65 && nw.tags.join(',')==='Goal For,Power Play,Hype', JSON.stringify(nw));
-  check('status confirms it', gid('custom-add-status').textContent.includes('Added "Brand New"'), gid('custom-add-status').textContent);
-  check('form cleared and chips reset', gid('custom-name-input').value==='' && !gid('custom-tag-chips').children.some(b=>b.className.includes('active')));
-  check('new tag shows up as a chip for next time', gid('custom-tag-chips').children.some(b=>b.textContent==='Hype'));
-  check('new song is in the main list with its tags', run("buildSongList().find(s=>s.name==='Brand New').tags.size")===3);
-  // untagged add
-  gid('custom-link-input').value='spotify:track:PLAINAAAAAAAAAAAAAAAA1'; gid('custom-name-input').value='Plain Whistle';
-  run('addCustomTrack()');
-  check('no tags = between whistles', /between whistles/.test(gid('custom-add-status').textContent) && !JSON.parse(store.get('custom_songs')).find(s=>s.name==='Plain Whistle').tags, gid('custom-add-status').textContent);
-  // duplicate of a repo song
-  const first=run('window.SONGS[0]');
-  gid('custom-link-input').value='https://open.spotify.com/track/'+first.uri.split(':')[2]; gid('custom-name-input').value='Dup';
-  run('addCustomTrack()');
-  check('a song already in the repo list is refused', gid('custom-add-status').textContent==='"'+first.name+'" is already in the list.', gid('custom-add-status').textContent);
-  gid('custom-link-input').value='nonsense'; gid('custom-name-input').value='X'; run('addCustomTrack()');
-  check('bad link refused', /doesn't look like/.test(gid('custom-add-status').textContent));
-  // removing a custom song from the picker data
-  const before=JSON.parse(store.get('custom_songs')).length;
-  run("removeCustomByUri('spotify:track:NEWAAAAAAAAAAAAAAAAAA1')");
-  check('song removal', JSON.parse(store.get('custom_songs')).length===before-1);
+// ================= 3. Song Manager: search, add, edit, delete
+{ const {sb,store,gid,run}=makeEnv({custom_songs:JSON.stringify([{uri:'spotify:track:HAVEAAAAAAAAAAAAAAAAA1',name:'Have It',startSec:30,tags:['Goal For']}])});
+  run('openSongManager()');
+  check('manager lists my songs', gid('song-manager-modal').style.display==='flex' && gid('sm-list').children.length===1 && gid('sm-count').textContent==='My songs (1)');
+  // search with a fake Spotify response
+  const items=[{uri:'spotify:track:NEWAAAAAAAAAAAAAAAAAA1',name:'Brand New',artists:[{name:'Band A'},{name:'Band B'}]},
+               {uri:'spotify:track:HAVEAAAAAAAAAAAAAAAAA1',name:'Have It',artists:[{name:'X'}]}];
+  let lastUrl=''; sb.fetch=(u)=>{lastUrl=u; return Promise.resolve({ok:true,status:200,json:async()=>(/\/tracks\//.test(u)?items[0]:{tracks:{items}})});};
+  vm.runInContext('fetch=globalThis.fetch',sb);
+  gid('sm-search-input').value='brand new';
+  await run('runSongSearch()');
+  check('search calls Spotify search', /\/v1\/search\?type=track&limit=10&q=brand%20new/.test(lastUrl), lastUrl);
+  const res=gid('sm-results').children;
+  check('results show add vs already in list', res.length===2 && res[0].children[1].textContent==='+ Add' && res[1].children[1].textContent==='In list ›');
+  gid('sm-search-input').value='https://open.spotify.com/track/NEWAAAAAAAAAAAAAAAAAA1?si=zz';
+  await run('runSongSearch()');
+  check('a pasted link looks the track up directly', /\/v1\/tracks\/NEWAAAAAAAAAAAAAAAAAA1$/.test(lastUrl) && gid('sm-results').children.length===1, lastUrl);
+  gid('sm-results').children[0].onclick();
+  let cs=JSON.parse(store.get('custom_songs'));
+  check('tapping a result adds it with its artist', cs.length===2 && cs[1].name==='Brand New' && cs[1].artist==='Band A, Band B' && !cs[1].tags);
+  check('...and opens the editor on it', gid('song-editor-modal').style.display==='flex' && gid('ed-name').value==='Brand New' && gid('ed-start').value==='0:00');
+  // edit: start time nudges, tags, name
+  gid('ed-start').value='1:05'; run('nudgeStart(0.5)'); run('nudgeStart(-5)');
+  check('nudge buttons move the start time', gid('ed-start').value==='1:00.5', gid('ed-start').value);
+  run('nudgeStart(-100)'); check('start time never goes below zero', gid('ed-start').value==='0:00');
+  gid('ed-start').value='1:00.5';
+  gid('ed-tag-chips').children.find(b=>b.textContent==='Goal For').onclick();
+  gid('ed-tag-chips').children.find(b=>b.textContent==='Power Play').onclick();
+  gid('ed-newtag').value='Hype, goal for'; gid('ed-name').value='Brand New (Edit)';
+  let played=null; sb.playTrack=(u,n,ms)=>{played=[u,n,ms]}; vm.runInContext('playTrack=globalThis.playTrack',sb);
+  run('previewEdit()');
+  check('preview plays from the edited start time', played && played[0]==='spotify:track:NEWAAAAAAAAAAAAAAAAAA1' && played[2]===60500, JSON.stringify(played));
+  run('saveSongEdit()');
+  cs=JSON.parse(store.get('custom_songs'));
+  check('save keeps name, start time and combined tags', cs[1].name==='Brand New (Edit)' && cs[1].startSec===60.5 && cs[1].tags.join(',')==='Goal For,Power Play,Hype', JSON.stringify(cs[1]));
+  check('editor closes and the list updates', gid('song-editor-modal').style.display==='none' && gid('sm-list').children.length===2);
+  // clearing start time and tags
+  run("openSongEditor('spotify:track:HAVEAAAAAAAAAAAAAAAAA1')");
+  check('editor shows saved start time', gid('ed-start').value==='0:30');
+  gid('ed-start').value=''; gid('ed-tag-chips').children.find(b=>b.textContent==='Goal For').onclick(); run('saveSongEdit()');
+  cs=JSON.parse(store.get('custom_songs'));
+  check('blank start and no tags = start at the top, between whistles', !('startSec' in cs[0]) && !cs[0].tags, JSON.stringify(cs[0]));
+  run("openSongEditor('spotify:track:HAVEAAAAAAAAAAAAAAAAA1')"); gid('ed-name').value='  '; run('saveSongEdit()');
+  check('blank name refused', /name/.test(gid('ed-status').textContent) && gid('song-editor-modal').style.display==='flex');
+  // delete needs two taps
+  run('deleteEditedSong()');
+  check('first delete tap only arms', JSON.parse(store.get('custom_songs')).length===2 && /again/.test(gid('ed-delete-btn').textContent));
+  run('deleteEditedSong()');
+  check('second tap deletes', JSON.parse(store.get('custom_songs')).length===1 && gid('song-editor-modal').style.display==='none');
+  // filter
+  gid('sm-filter').value='band b'; run('renderManagerList()');
+  check('filter matches artist', gid('sm-list').children.length===1);
+  gid('sm-filter').value='zzz'; run('renderManagerList()');
+  check('filter with no match says so', gid('sm-list').children.length===0);
+  check('fmtStart formats tenths', run("[fmtStart(92.5),fmtStart(8),fmtStart(0),fmtStart(600)].join(' ')")==='1:32.5 0:08 0:00 10:00');
+  check('old Add a song entry opens the Song Manager', (run('closeSongManager(); openAddSong()'), gid('song-manager-modal').style.display==='flex'));
 }
 
 // ================= 4. export / import
@@ -174,13 +191,6 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   const got=cases.map(([v])=>run(`parseStartTime(${JSON.stringify(v)})`));
   check('parseStartTime accepts tenths (m:ss.s and plain seconds)', cases.every(([,want],i)=>got[i]===want), JSON.stringify(got));
 }
-{ const {store,gid,run}=makeEnv();
-  gid('custom-link-input').value='spotify:track:TENTHAAAAAAAAAAAAAAAA1'; gid('custom-name-input').value='Tenth';
-  gid('custom-start-input').value='1:02.5'; run('addCustomTrack()');
-  const saved=JSON.parse(store.get('custom_songs')).find(s=>s.name==='Tenth');
-  check('Add a song keeps a fractional start time', saved && saved.startSec===62.5, JSON.stringify(saved));
-}
-
 // ================= situation tiles open pre-filtered to their tag
 { const {gid,run}=makeEnv();
   const rows=()=>run("document.getElementById('track-list').children.filter(r=>r.className!=='list-divider').length");
@@ -304,8 +314,8 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   const packs=run('listPacks()');
   const starters=packs.filter(p=>p.starter), extras=packs.filter(p=>!p.starter);
   check('untagged songs are the Between whistles starter pack', packs[0].id==='whistles' && packs[0].starter && packs[0].songs.length===repo.filter(s=>!(s.tags||[]).length).length);
-  const hasWild=repo.some(s=>(s.tags||[]).includes('Wild'));
-  check('Wild is a track pack, not a starter', !hasWild || (extras.length===1 && extras[0].tag==='Wild' && !starters.some(p=>p.tag==='Wild')), extras.map(p=>p.label).join(','));
+  const extraTags=['Wild','Halloween'].filter(t=>repo.some(s=>(s.tags||[]).includes(t)));
+  check('Wild and Halloween are track packs, not starters', extras.map(p=>p.tag).sort().join(',')===extraTags.sort().join(',') && !starters.some(p=>extraTags.includes(p.tag)), extras.map(p=>p.label).join(','));
   const tagsInRepo=new Set(repo.flatMap(s=>s.tags||[]));
   check('one pack per tag in the built-in list', packs.length===tagsInRepo.size+1, packs.length);
   run("hideSplash()");
@@ -333,6 +343,33 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('every pack = the whole built-in list with all its tags', full.length===repo.length && full.every(s=>{const r=repo.find(x=>x.uri===s.uri); return s.tags.size===(r.tags||[]).length;}));
   run('renderPacks()');
   check('pack screen lists starter and track packs', gid('starter-pack-list').children.length===starters.length && gid('track-pack-list').children.length===Math.max(extras.length,0));
+}
+
+// ================= Adding a pack always asks first
+{ const {gid,run}=makeEnv({__empty:true});
+  const packs=run('listPacks()'); const first=packs[0];
+  run('renderPacks()');
+  gid('starter-pack-list').children[0].onclick();
+  check('tapping a pack only opens the confirm step', run('customSongs.length')===0 && gid('pack-confirm-modal').style.display==='flex');
+  check('confirm lists the songs and the count', gid('pc-list').children.length===first.songs.length && gid('pc-add-btn').textContent==='Add '+first.songs.length+' song'+(first.songs.length===1?'':'s'), gid('pc-add-btn').textContent);
+  run('closePackConfirm()');
+  check('cancel adds nothing', run('customSongs.length')===0 && gid('pack-confirm-modal').style.display==='none');
+  gid('starter-pack-list').children[0].onclick(); run('applyPackConfirm()');
+  check('confirm adds the pack', run('customSongs.length')===first.songs.length && gid('pack-confirm-modal').style.display==='none');
+  const gf=packs.find(p=>p.tag==='Goal For');
+  if (gf) { // a song in both a whistles... and a tag pack: already-owned songs only gain the tag
+    run("confirmPacks(['tag:goal for'],'Goal For')");
+    const pv=run("previewPacks(['tag:goal for'])");
+    check('preview counts new songs vs tag-only', pv.fresh+pv.tagged===gf.songs.length && pv.songs.length===gf.songs.length);
+    run('closePackConfirm()');
+  }
+  run("confirmPacks(starterPackIds(), 'All starter packs')");
+  check('Add all starter packs also asks first', gid('pack-confirm-modal').style.display==='flex' && run('pendingPackIds.length')===packs.filter(p=>p.starter).length);
+  run('applyPackConfirm()');
+  const starterUris=new Set(packs.filter(p=>p.starter).flatMap(p=>p.songs.map(s=>s.uri)));
+  check('...and confirming adds them all', run('customSongs.length')===starterUris.size);
+  run(`confirmPacks(${JSON.stringify(packs.filter(p=>p.starter).map(p=>p.id))},'All starter packs')`);
+  check('nothing left to add hides the Add button', gid('pc-add-btn').style.display==='none' && /already have everything/.test(gid('pc-summary').textContent));
 }
 
 console.log(`\n${ok} passed, ${bad} failed`);

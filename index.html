@@ -453,6 +453,24 @@
         .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .settings-section .settings-grid .settings-btn-action { margin-top: 0; padding: 14px 8px; font-size: 0.9rem; }
         .status-line:empty { display: none; }
+        .sm-packs-link { display: block; width: 100%; margin: 4px 0 12px; padding: 12px; border-radius: 12px;
+            border: 1px dashed #4a5166; background: transparent; color: #6fa9ff; font-size: 0.95rem; font-weight: 700; cursor: pointer; }
+        .sm-search-row { display: flex; gap: 8px; }
+        .sm-search-row input { flex: 1 1 auto; min-width: 0; }
+        .sm-search-btn { padding: 0 14px; border-radius: 10px; border: 1px solid #2c3140; background: #2a3550; color: #f4f6fa; font-weight: 700; }
+        .sm-list { display: flex; flex-direction: column; margin-top: 8px; }
+        .sm-right { color: #6fa9ff; font-size: 0.85rem; white-space: nowrap; padding-left: 8px; }
+        .ed-nudge { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0; }
+        .ed-nudge button { padding: 10px 0; border-radius: 10px; border: 1px solid #2c3140; background: #1b1f2a; color: #f4f6fa; font-size: 0.95rem; }
+        .ed-play { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .ed-save { background: #1f6f45; }
+        .ed-delete { background: transparent; border: 1px solid #ff7c8c; color: #ff7c8c; }
+        .pc-list { display: flex; flex-direction: column; gap: 2px; }
+        .pc-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #232838; color: #f4f6fa; font-size: 0.92rem; }
+        .pc-row.have { opacity: 0.5; }
+        .pc-status { color: #8a8f9c; font-size: 0.8rem; white-space: nowrap; }
+        .pc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 20px 16px; }
+        .pc-actions .settings-btn-action { margin-top: 0; }
         .packs-intro { color: #c9ccd4; margin: 4px 0 10px; }
         .pack-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
         .pack-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
@@ -657,7 +675,7 @@
                         <button class="settings-btn-action" onclick="resetPlayCounts()">Reset play counter</button>
                         <button class="settings-btn-action" onclick="resyncSpotify()">Reconnect Spotify</button>
                         <button class="settings-btn-action" onclick="cacheBuiltInPregame(true)">Save sounds offline</button>
-                        <button class="settings-btn-action" onclick="openAddSong()">➕ Add a song</button>
+                        <button class="settings-btn-action" onclick="openSongManager()">🎵 Song Manager</button>
                         <button class="settings-btn-action" onclick="openPacks(false)">📦 Track packs</button>
                     </div>
                     <div id="reset-status" class="status-line"></div>
@@ -690,22 +708,62 @@
         </div>
     </div>
 
-    <div id="add-song-modal" class="modal" style="display: none;">
-        <div class="modal-content">
+    <div id="song-manager-modal" class="modal" style="display: none;">
+        <div class="modal-content track-modal-content">
             <div class="modal-header">
-                <span class="modal-title">Add a song</span>
-                <button class="modal-close" onclick="closeAddSong()">✕</button>
+                <span class="modal-title">Song Manager</span>
+                <button class="modal-close" onclick="closeSongManager()">✕</button>
+            </div>
+            <div class="settings-body">
+                <button class="sm-packs-link" onclick="openPacks(false)">📦 Get track packs</button>
+                <div class="settings-section">
+                    <h3>Add a song</h3>
+                    <div class="sm-search-row">
+                        <input type="text" id="sm-search-input" placeholder="Search Spotify, or paste a song link" onkeydown="if (event.key === 'Enter') runSongSearch()">
+                        <button class="sm-search-btn" onclick="runSongSearch()">Search</button>
+                    </div>
+                    <div id="sm-search-status" class="status-line"></div>
+                    <div id="sm-results" class="sm-list"></div>
+                </div>
+                <div class="settings-section">
+                    <h3 id="sm-count">My songs</h3>
+                    <input type="text" id="sm-filter" placeholder="Filter my songs (name, artist or tag)" oninput="renderManagerList()">
+                    <div id="sm-list" class="sm-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="song-editor-modal" class="modal" style="display: none;">
+        <div class="modal-content track-modal-content">
+            <div class="modal-header">
+                <span class="modal-title">Edit song</span>
+                <button class="modal-close" onclick="closeSongEditor()">✕</button>
             </div>
             <div class="settings-body settings-section">
-                <p>Paste a Spotify song link and name it. It's saved on this device and shows up in the song list. Leave the tags empty for a between-whistles song.</p>
-                <input type="text" id="custom-link-input" placeholder="Paste Spotify song link">
-                <input type="text" id="custom-name-input" placeholder="Song name">
-                <input type="text" id="custom-start-input" placeholder="Start time m:ss or m:ss.s (optional)">
-                <div class="tag-picker-label">Tags (tap any that apply)</div>
-                <div id="custom-tag-chips" class="tag-picker"></div>
-                <input type="text" id="custom-newtag-input" placeholder="New tag (optional)">
-                <button class="settings-btn-action" onclick="addCustomTrack()">Add song</button>
-                <div id="custom-add-status" class="status-line"></div>
+                <div class="tag-picker-label">Name</div>
+                <input type="text" id="ed-name" placeholder="Song name">
+                <div id="ed-artist" class="status-line"></div>
+                <div class="tag-picker-label">Start time (m:ss.s)</div>
+                <input type="text" id="ed-start" placeholder="0:00" inputmode="decimal">
+                <div class="ed-nudge">
+                    <button onclick="nudgeStart(-5)">−5</button>
+                    <button onclick="nudgeStart(-1)">−1</button>
+                    <button onclick="nudgeStart(-0.5)">−½</button>
+                    <button onclick="nudgeStart(0.5)">+½</button>
+                    <button onclick="nudgeStart(1)">+1</button>
+                    <button onclick="nudgeStart(5)">+5</button>
+                </div>
+                <div class="ed-play">
+                    <button class="settings-btn-action" onclick="previewEdit()">▶ Preview from start</button>
+                    <button class="settings-btn-action" onclick="stopMusic()">■ Stop</button>
+                </div>
+                <div class="tag-picker-label">Tags (tap any that apply; none = between whistles)</div>
+                <div id="ed-tag-chips" class="tag-picker"></div>
+                <input type="text" id="ed-newtag" placeholder="New tag (optional)">
+                <button class="settings-btn-action ed-save" onclick="saveSongEdit()">Save</button>
+                <button class="settings-btn-action ed-delete" id="ed-delete-btn" onclick="deleteEditedSong()">Delete song</button>
+                <div id="ed-status" class="status-line"></div>
             </div>
         </div>
     </div>
@@ -721,7 +779,7 @@
                 <div class="settings-section">
                     <h3>Starter packs</h3>
                     <div id="starter-pack-list" class="pack-list"></div>
-                    <button id="add-all-starters" class="settings-btn-action" onclick="addAllStarterPacks()">Add all starter packs</button>
+                    <button id="add-all-starters" class="settings-btn-action" onclick="confirmPacks(starterPackIds(), 'All starter packs')">Add all starter packs</button>
                 </div>
                 <div class="settings-section">
                     <h3>Track packs</h3>
@@ -729,6 +787,23 @@
                 </div>
                 <div id="packs-status" class="status-line"></div>
                 <button class="settings-btn-action" onclick="closePacks()">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="pack-confirm-modal" class="modal" style="display: none;">
+        <div class="modal-content track-modal-content">
+            <div class="modal-header">
+                <span class="modal-title" id="pc-title">Add pack?</span>
+                <button class="modal-close" onclick="closePackConfirm()">✕</button>
+            </div>
+            <div class="settings-body">
+                <p id="pc-summary" class="packs-intro"></p>
+                <div id="pc-list" class="pc-list"></div>
+            </div>
+            <div class="pc-actions">
+                <button class="settings-btn-action" onclick="closePackConfirm()">Cancel</button>
+                <button class="settings-btn-action ed-save" id="pc-add-btn" onclick="applyPackConfirm()">Add</button>
             </div>
         </div>
     </div>
@@ -1485,7 +1560,6 @@
 
         // Tags offered in Add Custom Song: the standard ones plus any in use, the
         // ones on the most songs first.
-        let addFormTags = new Map(); // tag id -> display name, for chips switched on
 
         function allTagsByCount() {
             const counts = new Map(), names = new Map();
@@ -1499,57 +1573,231 @@
                 .map(id => ({ id: id, name: names.get(id), n: counts.get(id) }));
         }
 
-        function renderAddTagChips() {
-            const box = document.getElementById('custom-tag-chips');
+        // --- SONG MANAGER + EDITOR ---
+        function fmtStart(sec) { // 92.5 -> '1:32.5'
+            if (!(sec > 0)) return '0:00';
+            const m = Math.floor(sec / 60);
+            const r = roundTenth(sec - m * 60);
+            const whole = Math.floor(r);
+            const tenth = Math.round((r - whole) * 10);
+            return m + ':' + (whole < 10 ? '0' : '') + whole + (tenth ? '.' + tenth : '');
+        }
+
+        function renderTagChips(boxId, selected, rerender) {
+            const box = document.getElementById(boxId);
             if (!box) return;
             box.innerHTML = '';
-            allTagsByCount().forEach((t) => {
+            const list = allTagsByCount();
+            selected.forEach((name, id) => { if (!list.some(t => t.id === id)) list.push({ id: id, name: name, n: 0 }); });
+            list.forEach((t) => {
                 const b = document.createElement('button');
-                b.className = 'chip' + tagColorClass(t.id) + (addFormTags.has(t.id) ? ' active' : '');
+                b.className = 'chip' + tagColorClass(t.id) + (selected.has(t.id) ? ' active' : '');
                 b.textContent = TAG_LABEL[t.id] || t.name;
                 b.title = t.name;
                 b.onclick = () => {
-                    if (addFormTags.has(t.id)) addFormTags.delete(t.id); else addFormTags.set(t.id, t.name);
-                    renderAddTagChips();
+                    if (selected.has(t.id)) selected.delete(t.id); else selected.set(t.id, t.name);
+                    rerender();
                 };
                 box.appendChild(b);
             });
         }
 
-        function addCustomTrack() {
-            const status = document.getElementById('custom-add-status');
-            const setStatus = (msg, ok) => { if (status) { status.textContent = msg; status.style.color = ok ? '#4fd98a' : '#ff7c8c'; } };
+        function openSongManager() {
+            document.getElementById('sm-search-input').value = '';
+            document.getElementById('sm-filter').value = '';
+            const st = document.getElementById('sm-search-status');
+            if (st) st.textContent = '';
+            document.getElementById('sm-results').innerHTML = '';
+            renderManagerList();
+            document.getElementById('song-manager-modal').style.display = 'flex';
+        }
+        function closeSongManager() { document.getElementById('song-manager-modal').style.display = 'none'; }
+        // Old entry point (and landmark): Add a song now lives in the Song Manager.
+        function openAddSong() { openSongManager(); }
 
-            const uri = parseSpotifyTrackId(document.getElementById('custom-link-input').value);
-            const name = document.getElementById('custom-name-input').value.trim();
-            const startSec = parseStartTime(document.getElementById('custom-start-input').value);
+        function songRow(title, sub, tags, rightText, onclick) {
+            const item = document.createElement('div');
+            item.className = 'track-item';
+            const info = document.createElement('div');
+            info.className = 'track-info';
+            const titleRow = document.createElement('div');
+            titleRow.className = 'track-title';
+            const nameEl = document.createElement('div');
+            nameEl.className = 'track-name';
+            nameEl.textContent = title;
+            titleRow.appendChild(nameEl);
+            if (tags && tags.size) {
+                const pills = document.createElement('div');
+                pills.className = 'tag-pills';
+                tags.forEach((disp, id) => {
+                    const pill = document.createElement('span');
+                    pill.className = 'tag-pill' + tagColorClass(id) + (TAG_SHORT[id] ? ' short' : '');
+                    pill.textContent = TAG_SHORT[id] || disp;
+                    pills.appendChild(pill);
+                });
+                titleRow.appendChild(pills);
+            }
+            info.appendChild(titleRow);
+            const subEl = document.createElement('div');
+            subEl.className = 'track-uri';
+            subEl.textContent = sub || ' ';
+            info.appendChild(subEl);
+            item.appendChild(info);
+            if (rightText) {
+                const right = document.createElement('div');
+                right.className = 'sm-right';
+                right.textContent = rightText;
+                item.appendChild(right);
+            }
+            item.onclick = onclick;
+            return item;
+        }
 
-            if (!uri) return setStatus("That doesn't look like a Spotify song link.", false);
-            if (!name) return setStatus('Please enter a song name.', false);
-            const already = buildSongList().find(sg => sg.uri === uri);
-            if (already) return setStatus('"' + already.name + '" is already in the list.', false);
+        function renderManagerList() {
+            const box = document.getElementById('sm-list');
+            if (!box) return;
+            box.innerHTML = '';
+            const q = String(document.getElementById('sm-filter').value || '').trim().toLowerCase();
+            const all = buildSongList();
+            const artistOf = new Map(customSongs.map(s => [s.uri, s.artist || '']));
+            const shown = all.filter((sg) => !q
+                || sg.name.toLowerCase().includes(q)
+                || artistOf.get(sg.uri).toLowerCase().includes(q)
+                || Array.from(sg.tags.values()).some(t => t.toLowerCase().includes(q)));
+            const h = document.getElementById('sm-count');
+            if (h) h.textContent = 'My songs (' + all.length + ')';
+            shown.forEach((sg) => {
+                const sub = [artistOf.get(sg.uri), sg.startSec > 0 ? 'starts ' + fmtStart(sg.startSec) : ''].filter(Boolean).join(' · ');
+                box.appendChild(songRow(sg.name, sub, sg.tags, '›', () => openSongEditor(sg.uri)));
+            });
+            if (!all.length) box.textContent = 'No songs yet. Get a track pack or search Spotify above.';
+            else if (!shown.length) box.textContent = 'No songs match that filter.';
+        }
 
-            // Tags: the chips switched on, plus anything typed in the new-tag box
+        // Search Spotify (or look up a pasted link) and list the results to add.
+        let searchResults = [];
+        async function runSongSearch() {
+            const q = String(document.getElementById('sm-search-input').value || '').trim();
+            const st = document.getElementById('sm-search-status');
+            const say = (msg, ok) => { if (st) { st.textContent = msg; st.style.color = ok ? '#8a8f9c' : '#ff7c8c'; } };
+            const box = document.getElementById('sm-results');
+            box.innerHTML = '';
+            searchResults = [];
+            if (!q) return say('Type a song or artist, or paste a Spotify song link.', false);
+            if (!accessToken) return say('Connect Spotify first (Settings → Reconnect Spotify).', false);
+            await ensureFreshToken();
+            say('Searching…', true);
+            const linked = parseSpotifyTrackId(q);
+            const url = linked
+                ? 'https://api.spotify.com/v1/tracks/' + linked.split(':')[2]
+                : 'https://api.spotify.com/v1/search?type=track&limit=10&q=' + encodeURIComponent(q);
+            let data = null;
+            try {
+                const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + accessToken } });
+                if (res.status === 401) return say('Spotify sign-in expired. Reconnect Spotify in Settings and try again.', false);
+                if (!res.ok) return say('Spotify search failed (' + res.status + '). Try again.', false);
+                data = await res.json();
+            } catch (e) {
+                return say('No connection to Spotify. Check the internet and try again.', false);
+            }
+            const items = linked ? (data && data.uri ? [data] : []) : ((data && data.tracks && data.tracks.items) || []);
+            searchResults = items.filter(t => t && t.uri && t.name).map(t => ({
+                uri: t.uri, name: t.name,
+                artist: (t.artists || []).map(a => a.name).filter(Boolean).join(', ')
+            }));
+            say(searchResults.length ? '' : 'No songs found.', !!searchResults.length);
+            const mine = new Set(customSongs.map(s => s.uri));
+            searchResults.forEach((r, i) => {
+                const have = mine.has(r.uri);
+                box.appendChild(songRow(r.name, r.artist, null, have ? 'In list ›' : '+ Add', () => addFromSearch(i)));
+            });
+        }
+
+        // Add a search result (or open it if it's already yours), then go straight to the editor.
+        function addFromSearch(i) {
+            const r = searchResults[i];
+            if (!r) return;
+            const fresh = !customSongs.some(s => s.uri === r.uri);
+            if (fresh) {
+                const song = cleanSong({ uri: r.uri, name: r.name, artist: r.artist });
+                if (!song) return;
+                customSongs.push(song);
+                saveCustomSongs();
+                updateLibraryCount();
+                renderManagerList();
+            }
+            openSongEditor(r.uri, fresh ? '✓ Added. Set a start time and tags, then Save.' : 'Already in your list.');
+        }
+
+        let editingUri = null;
+        let editTags = new Map();
+        let deleteArmed = false;
+
+        function openSongEditor(uri, note) {
+            const song = customSongs.find(s => s.uri === uri);
+            if (!song) return;
+            editingUri = uri;
+            editTags = new Map((song.tags || []).map(t => [tagId(t), t]));
+            deleteArmed = false;
+            document.getElementById('ed-delete-btn').textContent = 'Delete song';
+            document.getElementById('ed-name').value = song.name;
+            document.getElementById('ed-artist').textContent = song.artist || '';
+            document.getElementById('ed-start').value = fmtStart(song.startSec || 0);
+            document.getElementById('ed-newtag').value = '';
+            const st = document.getElementById('ed-status');
+            if (st) { st.textContent = note || ''; st.style.color = '#4fd98a'; }
+            renderEditTags();
+            document.getElementById('song-editor-modal').style.display = 'flex';
+        }
+        function closeSongEditor() {
+            document.getElementById('song-editor-modal').style.display = 'none';
+            editingUri = null;
+        }
+        function renderEditTags() { renderTagChips('ed-tag-chips', editTags, renderEditTags); }
+
+        function nudgeStart(delta) {
+            const el = document.getElementById('ed-start');
+            el.value = fmtStart(Math.max(0, roundTenth(parseStartTime(el.value) + delta)));
+        }
+
+        function previewEdit() {
+            if (!editingUri) return;
+            const sec = parseStartTime(document.getElementById('ed-start').value);
+            playTrack(editingUri, document.getElementById('ed-name').value.trim() || 'Preview', Math.round(sec * 1000));
+        }
+
+        function saveSongEdit() {
+            const st = document.getElementById('ed-status');
+            const say = (msg, ok) => { if (st) { st.textContent = msg; st.style.color = ok ? '#4fd98a' : '#ff7c8c'; } };
+            const song = customSongs.find(s => s.uri === editingUri);
+            if (!song) return say('That song is no longer in your list.', false);
+            const name = document.getElementById('ed-name').value.trim();
+            if (!name) return say('Please enter a song name.', false);
+            const startSec = parseStartTime(document.getElementById('ed-start').value);
             const tags = [];
             const seen = new Set();
-            Array.from(addFormTags.values())
-                .concat(splitTags(document.getElementById('custom-newtag-input').value))
+            Array.from(editTags.values())
+                .concat(splitTags(document.getElementById('ed-newtag').value))
                 .forEach((t) => { if (!seen.has(tagId(t))) { seen.add(tagId(t)); tags.push(t); } });
-
-            const entry = { uri: uri, name: name };
-            if (startSec > 0) entry.startSec = startSec;
-            if (tags.length) entry.tags = tags;
-            customSongs.push(entry);
+            song.name = name;
+            if (startSec > 0) song.startSec = startSec; else delete song.startSec;
+            if (tags.length) song.tags = tags; else delete song.tags;
             saveCustomSongs();
+            renderManagerList();
+            closeSongEditor();
+        }
 
-            document.getElementById('custom-link-input').value = '';
-            document.getElementById('custom-name-input').value = '';
-            document.getElementById('custom-start-input').value = '';
-            document.getElementById('custom-newtag-input').value = '';
-            addFormTags = new Map();
-            renderAddTagChips();
-            setStatus('✓ Added "' + name + '"' + (tags.length ? ' — ' + tags.join(', ') : ' (between whistles)'), true);
+        function deleteEditedSong() {
+            const btn = document.getElementById('ed-delete-btn');
+            if (!deleteArmed) {
+                deleteArmed = true;
+                btn.textContent = 'Tap again to delete';
+                return;
+            }
+            removeCustomByUri(editingUri);
             updateLibraryCount();
+            renderManagerList();
+            closeSongEditor();
         }
 
         function removeCustomByUri(uri) {
@@ -1717,15 +1965,6 @@
             loadDevices();
         }
 
-        function openAddSong() {
-            renderAddTagChips();
-            const cs = document.getElementById('custom-add-status');
-            if (cs) cs.textContent = '';
-            document.getElementById('add-song-modal').style.display = 'flex';
-        }
-        function closeAddSong() {
-            document.getElementById('add-song-modal').style.display = 'none';
-        }
         function closeSettings() {
             document.getElementById('settings-modal').style.display = 'none';
         }
@@ -1767,7 +2006,7 @@
         // songs into your own list carrying just that pack's tag, so a song in two packs
         // picks up both tags once both packs are added. Your edits are never overwritten:
         // a song you already have only gains the pack's tag.
-        const TRACK_PACK_TAGS = ['Wild'];
+        const TRACK_PACK_TAGS = ['Wild', 'Halloween'];
         const WHISTLES_PACK = 'whistles';
 
         function listPacks() {
@@ -1845,6 +2084,7 @@
             if (st && msg) { st.textContent = msg; st.style.color = '#4fd98a'; }
             updateLibraryCount();
             if (document.getElementById('track-modal').style.display === 'flex') renderSongPicker();
+            if (document.getElementById('song-manager-modal').style.display === 'flex') renderManagerList();
         }
 
         function renderPacks() {
@@ -1866,7 +2106,7 @@
                         + (done ? ' · ✓ Added' : (have ? ' · ' + have + ' already yours · Add the rest' : ' · Add'));
                     row.appendChild(name);
                     row.appendChild(meta);
-                    row.onclick = () => { if (!done) addPack(pk.id); };
+                    row.onclick = () => { if (!done) confirmPacks([pk.id], pk.label); };
                     box.appendChild(row);
                 });
                 if (!packs.length) box.textContent = 'None yet.';
@@ -1876,6 +2116,70 @@
             fill('track-pack-list', packs.filter(pk => !pk.starter));
             const allBtn = document.getElementById('add-all-starters');
             if (allBtn) allBtn.style.display = packs.filter(pk => pk.starter).every(pk => packHaveCount(pk) === pk.songs.length) ? 'none' : '';
+        }
+
+        function starterPackIds() { return listPacks().filter(pk => pk.starter).map(pk => pk.id); }
+
+        // Nothing is added on a single tap: show what the pack(s) would add, then confirm.
+        // -> the preview: { songs: [{uri, name, status: 'new'|'tag'|'have'}], fresh, tagged }
+        let pendingPackIds = [];
+        function previewPacks(ids) {
+            const mine = new Map(customSongs.map(s => [s.uri, s]));
+            const out = new Map();
+            ids.map(findPack).filter(Boolean).forEach((pk) => {
+                packSongs(pk).forEach((song) => {
+                    const have = mine.get(song.uri);
+                    let status = 'new';
+                    if (have) status = (song.tags || []).every(t => (have.tags || []).some(x => tagId(x) === tagId(t))) ? 'have' : 'tag';
+                    const prev = out.get(song.uri);
+                    const rank = { have: 0, tag: 1, 'new': 2 };
+                    if (!prev || rank[status] > rank[prev.status]) out.set(song.uri, { uri: song.uri, name: have ? have.name : song.name, status: status });
+                });
+            });
+            const songs = Array.from(out.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+            return { songs: songs, fresh: songs.filter(x => x.status === 'new').length, tagged: songs.filter(x => x.status === 'tag').length };
+        }
+
+        function confirmPacks(ids, label) {
+            pendingPackIds = ids.slice();
+            const pv = previewPacks(ids);
+            document.getElementById('pc-title').textContent = 'Add ' + label + '?';
+            const parts = [];
+            if (pv.fresh) parts.push(pv.fresh + ' new song' + (pv.fresh === 1 ? '' : 's') + ' will be added to your list');
+            if (pv.tagged) parts.push(pv.tagged + ' song' + (pv.tagged === 1 ? '' : 's') + ' you already have will get the pack\'s tag');
+            document.getElementById('pc-summary').textContent = parts.length ? parts.join('; ') + '. Your edits are kept.' : 'You already have everything in this pack.';
+            const list = document.getElementById('pc-list');
+            list.innerHTML = '';
+            pv.songs.forEach((x) => {
+                const row = document.createElement('div');
+                row.className = 'pc-row' + (x.status === 'have' ? ' have' : '');
+                const n = document.createElement('span');
+                n.textContent = x.name;
+                const st = document.createElement('span');
+                st.className = 'pc-status';
+                st.textContent = x.status === 'new' ? 'New' : (x.status === 'tag' ? 'Adds tag' : 'Have it');
+                row.appendChild(n);
+                row.appendChild(st);
+                list.appendChild(row);
+            });
+            const btn = document.getElementById('pc-add-btn');
+            const total = pv.fresh + pv.tagged;
+            btn.textContent = pv.fresh ? 'Add ' + pv.fresh + ' song' + (pv.fresh === 1 ? '' : 's') : 'Add';
+            btn.style.display = total ? '' : 'none';
+            document.getElementById('pack-confirm-modal').style.display = 'flex';
+        }
+        function closePackConfirm() {
+            document.getElementById('pack-confirm-modal').style.display = 'none';
+            pendingPackIds = [];
+        }
+        function applyPackConfirm() {
+            const ids = pendingPackIds;
+            closePackConfirm();
+            if (!ids.length) return;
+            if (ids.length === 1) { addPack(ids[0]); return; }
+            let added = 0;
+            ids.forEach((id) => { added += addPack(id, { quiet: true }); });
+            afterPacksChanged('✓ Added ' + ids.length + ' packs (' + added + ' new song' + (added === 1 ? '' : 's') + ')');
         }
 
         function openPacks(firstRun) {
