@@ -465,6 +465,12 @@
         .ed-play { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .ed-save { background: #1f6f45; }
         .ed-delete { background: transparent; border: 1px solid #ff7c8c; color: #ff7c8c; }
+        .pc-list { display: flex; flex-direction: column; gap: 2px; }
+        .pc-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #232838; color: #f4f6fa; font-size: 0.92rem; }
+        .pc-row.have { opacity: 0.5; }
+        .pc-status { color: #8a8f9c; font-size: 0.8rem; white-space: nowrap; }
+        .pc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 20px 16px; }
+        .pc-actions .settings-btn-action { margin-top: 0; }
         .packs-intro { color: #c9ccd4; margin: 4px 0 10px; }
         .pack-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
         .pack-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
@@ -773,7 +779,7 @@
                 <div class="settings-section">
                     <h3>Starter packs</h3>
                     <div id="starter-pack-list" class="pack-list"></div>
-                    <button id="add-all-starters" class="settings-btn-action" onclick="addAllStarterPacks()">Add all starter packs</button>
+                    <button id="add-all-starters" class="settings-btn-action" onclick="confirmPacks(starterPackIds(), 'All starter packs')">Add all starter packs</button>
                 </div>
                 <div class="settings-section">
                     <h3>Track packs</h3>
@@ -781,6 +787,23 @@
                 </div>
                 <div id="packs-status" class="status-line"></div>
                 <button class="settings-btn-action" onclick="closePacks()">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="pack-confirm-modal" class="modal" style="display: none;">
+        <div class="modal-content track-modal-content">
+            <div class="modal-header">
+                <span class="modal-title" id="pc-title">Add pack?</span>
+                <button class="modal-close" onclick="closePackConfirm()">✕</button>
+            </div>
+            <div class="settings-body">
+                <p id="pc-summary" class="packs-intro"></p>
+                <div id="pc-list" class="pc-list"></div>
+            </div>
+            <div class="pc-actions">
+                <button class="settings-btn-action" onclick="closePackConfirm()">Cancel</button>
+                <button class="settings-btn-action ed-save" id="pc-add-btn" onclick="applyPackConfirm()">Add</button>
             </div>
         </div>
     </div>
@@ -2061,6 +2084,7 @@
             if (st && msg) { st.textContent = msg; st.style.color = '#4fd98a'; }
             updateLibraryCount();
             if (document.getElementById('track-modal').style.display === 'flex') renderSongPicker();
+            if (document.getElementById('song-manager-modal').style.display === 'flex') renderManagerList();
         }
 
         function renderPacks() {
@@ -2082,7 +2106,7 @@
                         + (done ? ' · ✓ Added' : (have ? ' · ' + have + ' already yours · Add the rest' : ' · Add'));
                     row.appendChild(name);
                     row.appendChild(meta);
-                    row.onclick = () => { if (!done) addPack(pk.id); };
+                    row.onclick = () => { if (!done) confirmPacks([pk.id], pk.label); };
                     box.appendChild(row);
                 });
                 if (!packs.length) box.textContent = 'None yet.';
@@ -2092,6 +2116,70 @@
             fill('track-pack-list', packs.filter(pk => !pk.starter));
             const allBtn = document.getElementById('add-all-starters');
             if (allBtn) allBtn.style.display = packs.filter(pk => pk.starter).every(pk => packHaveCount(pk) === pk.songs.length) ? 'none' : '';
+        }
+
+        function starterPackIds() { return listPacks().filter(pk => pk.starter).map(pk => pk.id); }
+
+        // Nothing is added on a single tap: show what the pack(s) would add, then confirm.
+        // -> the preview: { songs: [{uri, name, status: 'new'|'tag'|'have'}], fresh, tagged }
+        let pendingPackIds = [];
+        function previewPacks(ids) {
+            const mine = new Map(customSongs.map(s => [s.uri, s]));
+            const out = new Map();
+            ids.map(findPack).filter(Boolean).forEach((pk) => {
+                packSongs(pk).forEach((song) => {
+                    const have = mine.get(song.uri);
+                    let status = 'new';
+                    if (have) status = (song.tags || []).every(t => (have.tags || []).some(x => tagId(x) === tagId(t))) ? 'have' : 'tag';
+                    const prev = out.get(song.uri);
+                    const rank = { have: 0, tag: 1, 'new': 2 };
+                    if (!prev || rank[status] > rank[prev.status]) out.set(song.uri, { uri: song.uri, name: have ? have.name : song.name, status: status });
+                });
+            });
+            const songs = Array.from(out.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+            return { songs: songs, fresh: songs.filter(x => x.status === 'new').length, tagged: songs.filter(x => x.status === 'tag').length };
+        }
+
+        function confirmPacks(ids, label) {
+            pendingPackIds = ids.slice();
+            const pv = previewPacks(ids);
+            document.getElementById('pc-title').textContent = 'Add ' + label + '?';
+            const parts = [];
+            if (pv.fresh) parts.push(pv.fresh + ' new song' + (pv.fresh === 1 ? '' : 's') + ' will be added to your list');
+            if (pv.tagged) parts.push(pv.tagged + ' song' + (pv.tagged === 1 ? '' : 's') + ' you already have will get the pack\'s tag');
+            document.getElementById('pc-summary').textContent = parts.length ? parts.join('; ') + '. Your edits are kept.' : 'You already have everything in this pack.';
+            const list = document.getElementById('pc-list');
+            list.innerHTML = '';
+            pv.songs.forEach((x) => {
+                const row = document.createElement('div');
+                row.className = 'pc-row' + (x.status === 'have' ? ' have' : '');
+                const n = document.createElement('span');
+                n.textContent = x.name;
+                const st = document.createElement('span');
+                st.className = 'pc-status';
+                st.textContent = x.status === 'new' ? 'New' : (x.status === 'tag' ? 'Adds tag' : 'Have it');
+                row.appendChild(n);
+                row.appendChild(st);
+                list.appendChild(row);
+            });
+            const btn = document.getElementById('pc-add-btn');
+            const total = pv.fresh + pv.tagged;
+            btn.textContent = pv.fresh ? 'Add ' + pv.fresh + ' song' + (pv.fresh === 1 ? '' : 's') : 'Add';
+            btn.style.display = total ? '' : 'none';
+            document.getElementById('pack-confirm-modal').style.display = 'flex';
+        }
+        function closePackConfirm() {
+            document.getElementById('pack-confirm-modal').style.display = 'none';
+            pendingPackIds = [];
+        }
+        function applyPackConfirm() {
+            const ids = pendingPackIds;
+            closePackConfirm();
+            if (!ids.length) return;
+            if (ids.length === 1) { addPack(ids[0]); return; }
+            let added = 0;
+            ids.forEach((id) => { added += addPack(id, { quiet: true }); });
+            afterPacksChanged('✓ Added ' + ids.length + ' packs (' + added + ' new song' + (added === 1 ? '' : 's') + ')');
         }
 
         function openPacks(firstRun) {

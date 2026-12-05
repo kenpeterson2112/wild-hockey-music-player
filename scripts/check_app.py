@@ -51,6 +51,7 @@ LANDMARKS = {
     "pregame-btn-nighthawks": "Nighthawks pregame button",
     "packs-modal": "Track packs window (starter packs on first launch)",
     "addAllStarterPacks": "Add all starter packs button",
+    "pack-confirm-modal": "confirm step before adding a pack",
 }
 
 URI_RE = re.compile(r"spotify:track:[A-Za-z0-9]{22}")

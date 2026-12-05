@@ -345,5 +345,32 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('pack screen lists starter and track packs', gid('starter-pack-list').children.length===starters.length && gid('track-pack-list').children.length===Math.max(extras.length,0));
 }
 
+// ================= Adding a pack always asks first
+{ const {gid,run}=makeEnv({__empty:true});
+  const packs=run('listPacks()'); const first=packs[0];
+  run('renderPacks()');
+  gid('starter-pack-list').children[0].onclick();
+  check('tapping a pack only opens the confirm step', run('customSongs.length')===0 && gid('pack-confirm-modal').style.display==='flex');
+  check('confirm lists the songs and the count', gid('pc-list').children.length===first.songs.length && gid('pc-add-btn').textContent==='Add '+first.songs.length+' song'+(first.songs.length===1?'':'s'), gid('pc-add-btn').textContent);
+  run('closePackConfirm()');
+  check('cancel adds nothing', run('customSongs.length')===0 && gid('pack-confirm-modal').style.display==='none');
+  gid('starter-pack-list').children[0].onclick(); run('applyPackConfirm()');
+  check('confirm adds the pack', run('customSongs.length')===first.songs.length && gid('pack-confirm-modal').style.display==='none');
+  const gf=packs.find(p=>p.tag==='Goal For');
+  if (gf) { // a song in both a whistles... and a tag pack: already-owned songs only gain the tag
+    run("confirmPacks(['tag:goal for'],'Goal For')");
+    const pv=run("previewPacks(['tag:goal for'])");
+    check('preview counts new songs vs tag-only', pv.fresh+pv.tagged===gf.songs.length && pv.songs.length===gf.songs.length);
+    run('closePackConfirm()');
+  }
+  run("confirmPacks(starterPackIds(), 'All starter packs')");
+  check('Add all starter packs also asks first', gid('pack-confirm-modal').style.display==='flex' && run('pendingPackIds.length')===packs.filter(p=>p.starter).length);
+  run('applyPackConfirm()');
+  const starterUris=new Set(packs.filter(p=>p.starter).flatMap(p=>p.songs.map(s=>s.uri)));
+  check('...and confirming adds them all', run('customSongs.length')===starterUris.size);
+  run(`confirmPacks(${JSON.stringify(packs.filter(p=>p.starter).map(p=>p.id))},'All starter packs')`);
+  check('nothing left to add hides the Add button', gid('pc-add-btn').style.display==='none' && /already have everything/.test(gid('pc-summary').textContent));
+}
+
 console.log(`\n${ok} passed, ${bad} failed`);
 if (bad) process.exit(1);
