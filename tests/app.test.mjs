@@ -314,8 +314,8 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   const packs=run('listPacks()');
   const starters=packs.filter(p=>p.starter), extras=packs.filter(p=>!p.starter);
   check('untagged songs are the Between whistles starter pack', packs[0].id==='whistles' && packs[0].starter && packs[0].songs.length===repo.filter(s=>!(s.tags||[]).length).length);
-  const hasWild=repo.some(s=>(s.tags||[]).includes('Wild'));
-  check('Wild is a track pack, not a starter', !hasWild || (extras.length===1 && extras[0].tag==='Wild' && !starters.some(p=>p.tag==='Wild')), extras.map(p=>p.label).join(','));
+  const extraTags=['Wild','Halloween'].filter(t=>repo.some(s=>(s.tags||[]).includes(t)));
+  check('Wild and Halloween are track packs, not starters', extras.map(p=>p.tag).sort().join(',')===extraTags.sort().join(',') && !starters.some(p=>extraTags.includes(p.tag)), extras.map(p=>p.label).join(','));
   const tagsInRepo=new Set(repo.flatMap(s=>s.tags||[]));
   check('one pack per tag in the built-in list', packs.length===tagsInRepo.size+1, packs.length);
   run("hideSplash()");
