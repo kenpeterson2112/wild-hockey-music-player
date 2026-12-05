@@ -285,9 +285,19 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
     await run('runStartupCheck()');
     check('splash: expired sign-in -> offers Reconnect Spotify', gid('splash-msg').textContent==='Spotify sign-in expired' && gid('splash-primary').textContent==='Reconnect Spotify');
   }
-  { const {gid,run,timers}=setup({spotify_device_id:'d2',spotify_device_name:'Booth iPad'},devices([{id:'d1',name:'Other',is_active:true},{id:'d2',name:'Booth iPad'}]));
+  { const {gid,run,timers,store}=setup({spotify_device_id:'d2',spotify_device_name:'Booth iPad'},devices([{id:'d1',name:'Other',is_active:true,type:'Computer'},{id:'d2',name:'Booth iPad',type:'Tablet'}]));
     await run('runStartupCheck()');
-    check('splash: prefers the pinned device', gid('splash-detail').textContent==='Ready to play on Booth iPad');
+    const rows=gid('splash-devices').children;
+    check('splash: several devices -> asks which one should play', gid('splash').className==='splash choose' && gid('splash-msg').textContent==='Which device should play?' && rows.length===2 && !timers.some(x=>x.ms===1500));
+    check('splash: marks the pinned device as the current pick', rows[1].className==='splash-device current' && rows[0].className==='splash-device');
+    rows[0].onclick();
+    check('splash: tapping a device pins it and says ready', store.get('spotify_device_id')==='d1' && store.get('spotify_device_name')==='Other' && gid('splash-detail').textContent==='Ready to play on Other' && gid('splash').className==='splash ok');
+    const t=timers.find(x=>x.ms===1500); t&&t.f();
+    check('splash: then opens the soundboard', gid('splash').style.display==='none');
+  }
+  { const {gid,run}=setup({},devices([{id:'d1',name:'Laptop'},{id:'d2',name:'Phone',is_active:true}]));
+    await run('runStartupCheck()');
+    check('splash: with no pin, the active device is the marked pick', gid('splash-devices').children[1].className==='splash-device current');
   }
 }
 
