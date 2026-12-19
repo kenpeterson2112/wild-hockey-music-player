@@ -380,6 +380,40 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('nothing left to add hides the Add button', gid('pc-add-btn').style.display==='none' && /already have everything/.test(gid('pc-summary').textContent));
 }
 
+// ================= Playlist import: paste a playlist link, tag them all, skip some, add
+{ const {sb,gid,run}=makeEnv({custom_songs:JSON.stringify([{uri:'spotify:track:HAVEAAAAAAAAAAAAAAAAA1',name:'My Edited Name',startSec:12}])});
+  check('playlist links are recognised', run("parseSpotifyPlaylistId('https://open.spotify.com/playlist/37i9dQZF1DX0Yxoavh5qJV?si=abc')")==='37i9dQZF1DX0Yxoavh5qJV'
+    && run("parseSpotifyPlaylistId('spotify:playlist:PLAYLISTAAAAAAAAAAAAA1')")==='PLAYLISTAAAAAAAAAAAAA1'
+    && run("parseSpotifyPlaylistId('https://open.spotify.com/track/57bgtoPSgt236HzfBOd8kj')")===null);
+  const tr=(id,name,extra={})=>({item:{uri:'spotify:track:'+id,name,artists:[{name:'Artist '+name}],...extra}});
+  const page1={items:[tr('XMASAAAAAAAAAAAAAAAAA1','Jingle'),tr('HAVEAAAAAAAAAAAAAAAAA1','Have It'),{item:{uri:'spotify:episode:EPAAAAAAAAAAAAAAAAAAA1',name:'A Podcast'}},{track:{uri:'spotify:local:x:y:z:1',name:'Local',is_local:true}}],next:'https://api.spotify.com/v1/playlists/PL1/items?offset=100'};
+  const page2={items:[{track:{uri:'spotify:track:XMASBBBBBBBBBBBBBBBBB2',name:'Sleigh',artists:[{name:'S'}]}},tr('XMASAAAAAAAAAAAAAAAAA1','Jingle'),tr('XMASCCCCCCCCCCCCCCCCC3','Skip Me'),{item:null}],next:null};
+  const urls=[];
+  sb.fetch=(u)=>{urls.push(u); const body=/\?fields=name/.test(u)?{name:'Xmas Bangers'}:(/offset=100/.test(u)?page2:page1); return Promise.resolve({ok:true,status:200,json:async()=>body});};
+  vm.runInContext('fetch=globalThis.fetch',sb);
+  gid('sm-search-input').value='https://open.spotify.com/playlist/PL1?si=zz';
+  await run('runSongSearch()');
+  check('playlist link reads the playlist items, every page', urls.some(u=>/\/v1\/playlists\/PL1\/items\?limit=100/.test(u)) && urls.some(u=>/offset=100/.test(u)) && !urls.some(u=>/\/search\?/.test(u)), urls.join(' '));
+  check('opens the confirm step without adding anything yet', gid('pack-confirm-modal').style.display==='flex' && run('customSongs.length')===1 && /Xmas Bangers/.test(gid('pc-title').textContent), gid('pc-title').textContent);
+  check('podcasts, local files, blanks and repeats are left out', gid('pc-list').children.length===4 && /2 podcast or local files skipped|3 podcast or local files skipped/.test(gid('sm-search-status').textContent), gid('sm-search-status').textContent);
+  check('confirm step offers to tag every song', /every song/.test(gid('pc-tag-label').textContent));
+  gid('pc-newtag').value='Xmas'; run('renderPackConfirm()');
+  const skipRow=gid('pc-list').children.find(r=>r.children[0].textContent==='Skip Me');
+  skipRow.onclick();
+  check('tapping a song marks it to skip', gid('pc-list').children.find(r=>r.children[0].textContent==='Skip Me').children[1].textContent==='Skip' && gid('pc-add-btn').textContent==='Add 2 songs', gid('pc-add-btn').textContent);
+  run('applyPackConfirm()');
+  const cs=run('customSongs'); const by=n=>cs.find(s=>s.name===n);
+  check('adds the new songs with the tag and artist', by('Jingle') && by('Jingle').tags.join()==='Xmas' && by('Jingle').artist==='Artist Jingle' && by('Sleigh') && by('Sleigh').tags.join()==='Xmas', JSON.stringify(cs));
+  check('skipped song is not added', !by('Skip Me') && cs.length===3);
+  check('a song you already have keeps your edits and gains the tag', by('My Edited Name') && by('My Edited Name').startSec===12 && by('My Edited Name').tags.join()==='Xmas');
+  check('closes and reports in the Song Manager', gid('pack-confirm-modal').style.display==='none' && /Added "Xmas Bangers": 2 new songs, tagged Xmas/.test(gid('sm-search-status').textContent) && run('pendingPlaylist')===null, gid('sm-search-status').textContent);
+  check('the new tag is offered everywhere tags are', run("allTagsByCount().some(t=>t.name==='Xmas' && t.n===3)"));
+  sb.fetch=()=>Promise.resolve({ok:false,status:403,json:async()=>({})}); vm.runInContext('fetch=globalThis.fetch',sb);
+  gid('sm-search-input').value='spotify:playlist:BLOCKEDAAAAAAAAAAAAAA1';
+  await run('runSongSearch()');
+  check('a blocked playlist explains itself', /won't share/.test(gid('sm-search-status').textContent) && run('customSongs.length')===3, gid('sm-search-status').textContent);
+}
+
 // ================= Developer: Reset everything (temporary)
 { const {sb,store,gid,run}=makeEnv();
   run("assignSlot('gf',{uri:'spotify:track:57bgtoPSgt236HzfBOd8kj',name:'Thunderstruck'})");

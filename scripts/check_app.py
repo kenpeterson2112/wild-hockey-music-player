@@ -37,6 +37,7 @@ LANDMARKS = {
     "song-manager-modal": "Song Manager screen",
     "song-editor-modal": "song editor (start time, preview, tags, delete)",
     "runSongSearch": "Spotify search to add songs",
+    "importPlaylist": "Import a whole Spotify playlist (paste its link in Song Manager)",
     "settings-grid": "Settings Game Tools grid",
     "track-modal-content": "fixed-size song picker",
     "chip-clear": "tag chip clear (X) button",
