@@ -71,7 +71,7 @@ Each song is one line inside a pack's `songs` list:
 ### Tags (exact spelling and capitals)
 
 `Power Play`, `Goal For`, `Goal Against`, `Penalty Kill`, `End Game`,
-`Puck Drop`, `Wild`, `Intermission`, `Halloween`, `Banger`
+`Puck Drop`, `Wild`, `Intermission`, `Halloween`, `Banger`, `Xmas`
 (Halloween shows in the app as just a 🎃 and Intermission as INT; always type
 the full name, e.g. `Halloween`, `Intermission`)
 

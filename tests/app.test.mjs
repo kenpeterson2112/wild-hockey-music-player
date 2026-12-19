@@ -408,6 +408,7 @@ let ok=0, bad=0; const check=(label,cond,extra='')=>{ (cond?ok++:bad++); console
   check('a song you already have keeps your edits and gains the tag', by('My Edited Name') && by('My Edited Name').startSec===12 && by('My Edited Name').tags.join()==='Xmas');
   check('closes and reports in the Song Manager', gid('pack-confirm-modal').style.display==='none' && /Added "Xmas Bangers": 2 new songs, tagged Xmas/.test(gid('sm-search-status').textContent) && run('pendingPlaylist')===null, gid('sm-search-status').textContent);
   check('the new tag is offered everywhere tags are', run("allTagsByCount().some(t=>t.name==='Xmas' && t.n===3)"));
+  check('Xmas gets its red-and-green colour', run("tagColorClass(tagId('Xmas'))")===' tc-xmas' && run('DEFAULT_TAGS').includes('Xmas'));
   sb.fetch=()=>Promise.resolve({ok:false,status:403,json:async()=>({})}); vm.runInContext('fetch=globalThis.fetch',sb);
   gid('sm-search-input').value='spotify:playlist:BLOCKEDAAAAAAAAAAAAAA1';
   await run('runSongSearch()');
