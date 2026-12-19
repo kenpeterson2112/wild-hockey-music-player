@@ -361,7 +361,7 @@
         .chip.active { background: #4fd98a; border-color: #4fd98a; color: #0b0e13; }
         /* Tag colours: the same palette as the queue tiles (Goal For green, Goal Against red,
            Power Play blue, Penalty Kill amber, End Game orange, Puck Drop purple, Wild in the team's
-           navy, green and white, Intermission red, white and blue, Banger electric cyan).
+           navy, green and white, Intermission red, white and blue, Banger electric cyan, Xmas red and green).
            Other tags stay neutral. */
         .tc-green  { --tc: #4fd98a; }
         .tc-red    { --tc: #ff7c8c; }
@@ -373,6 +373,7 @@
         .tc-rwb    { --tc: #e0455e; }
         .tc-cyan   { --tc: #22d3ee; }
         .tc-pumpkin { --tc: #fb7139; }
+        .tc-xmas   { --tc: #e5484d; }
         /* A coloured chip is a soft tint of its colour with no outline; selected, it goes solid */
         .chip[class*="tc-"] { background: #1f2430; background: color-mix(in srgb, var(--tc) 20%, #12151c); color: var(--tc); }
         .chip[class*="tc-"].active { background: var(--tc); border-color: var(--tc); color: #0b0d12; }
@@ -397,6 +398,9 @@
         .tag-chips .chip.tc-pumpkin { text-align: center; }
         .chip.tc-pumpkin.active { background: #000; border-color: #fb7139; color: #fff; box-shadow: 0 0 0 2px #fb7139; }
         .tag-pill.tc-pumpkin { font-size: 0.8rem; padding: 2px 8px; }
+        /* Xmas: red with a green outline; selected turns green with a white outline and a red ring */
+        .chip.tc-xmas, .tag-pill.tc-xmas { background: #b3122e; border-color: #22c55e; color: #fff; }
+        .chip.tc-xmas.active { background: #16a34a; border-color: #fff; color: #fff; box-shadow: 0 0 0 2px #b3122e; }
         .list-divider {
             display: flex; align-items: center; gap: 10px; margin: 18px 2px 6px;
             font-size: 0.72rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #9aa0ad;
@@ -1551,7 +1555,7 @@
             pregame: 'Pregame'
         };
         const NO_TAG_WORDS = ['whistles', 'betweenwhistles', 'whistle', 'none', 'untagged'];
-        const DEFAULT_TAGS = ['Power Play', 'Goal For', 'Goal Against', 'Penalty Kill', 'End Game', 'Puck Drop', 'Wild', 'Intermission', 'Halloween', 'Banger'];
+        const DEFAULT_TAGS = ['Power Play', 'Goal For', 'Goal Against', 'Penalty Kill', 'End Game', 'Puck Drop', 'Wild', 'Intermission', 'Halloween', 'Banger', 'Xmas'];
 
         function compactTag(raw) { return String(raw == null ? '' : raw).toLowerCase().replace(/[^a-z0-9]/g, ''); }
 
@@ -1565,7 +1569,7 @@
         }
         function tagId(display) { return String(display).toLowerCase(); }
         // Colour class for a tag (same palette as the queue tiles); '' for tags without a colour yet
-        const TAG_COLORS = { 'goal for': 'green', 'goal against': 'red', 'power play': 'blue', 'penalty kill': 'amber', 'end game': 'orange', 'puck drop': 'purple', 'wild': 'wild', 'intermission': 'rwb', 'halloween': 'pumpkin', 'banger': 'cyan' };
+        const TAG_COLORS = { 'goal for': 'green', 'goal against': 'red', 'power play': 'blue', 'penalty kill': 'amber', 'end game': 'orange', 'puck drop': 'purple', 'wild': 'wild', 'intermission': 'rwb', 'halloween': 'pumpkin', 'banger': 'cyan', 'xmas': 'xmas' };
         // Short codes for the song-row pills (filter chips keep the full names, and act
         // as the colour legend). Tags without a code show their full name.
         const TAG_SHORT = { 'goal for': 'GF', 'goal against': 'GA', 'power play': 'PP', 'penalty kill': 'PK',

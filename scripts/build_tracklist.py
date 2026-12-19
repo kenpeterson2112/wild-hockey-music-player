@@ -49,6 +49,7 @@ CATEGORY_STYLE = {
     "intermission": ("⏸️", "#e0455e"),
     "halloween": ("🎃", "#fb7139"),
     "banger": ("💥", "#22d3ee"),
+    "xmas": ("🎄", "#e5484d"),
 }
 
 PAGE = """<!DOCTYPE html>
