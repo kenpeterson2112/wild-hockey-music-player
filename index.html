@@ -737,7 +737,7 @@
                 <div class="settings-section">
                     <h3>Add a song</h3>
                     <div class="sm-search-row">
-                        <input type="text" id="sm-search-input" placeholder="Search Spotify, or paste a song link" onkeydown="if (event.key === 'Enter') runSongSearch()">
+                        <input type="text" id="sm-search-input" placeholder="Search or paste a Spotify link" onkeydown="if (event.key === 'Enter') runSongSearch()">
                         <button class="sm-search-btn" onclick="runSongSearch()">Search</button>
                     </div>
                     <div id="sm-search-status" class="status-line"></div>
@@ -817,7 +817,7 @@
             </div>
             <div class="settings-body settings-section">
                 <p id="pc-summary" class="packs-intro"></p>
-                <div class="tag-picker-label">Also tag these songs (optional)</div>
+                <div class="tag-picker-label" id="pc-tag-label">Also tag these songs (optional)</div>
                 <div id="pc-tag-chips" class="tag-picker"></div>
                 <input type="text" id="pc-newtag" class="pc-newtag" placeholder="Or a new tag" oninput="renderPackConfirm()">
                 <div id="pc-list" class="pc-list"></div>
@@ -1666,6 +1666,13 @@
             return null;
         }
 
+        // A playlist share link or spotify:playlist: URI -> the playlist ID, else null.
+        function parseSpotifyPlaylistId(input) {
+            if (!input) return null;
+            const m = String(input).trim().match(/(?:open\.spotify\.com\/(?:[a-z-]+\/)?playlist\/|spotify:playlist:)([A-Za-z0-9]+)/);
+            return m ? m[1] : null;
+        }
+
         // "m:ss" or "mm:ss" (or plain seconds) -> whole seconds; blank/0 -> 0
         // Start times are kept to the tenth of a second (Spotify itself takes milliseconds)
         function roundTenth(n) { return Math.round(n * 10) / 10; }
@@ -1813,9 +1820,11 @@
             const box = document.getElementById('sm-results');
             box.innerHTML = '';
             searchResults = [];
-            if (!q) return say('Type a song or artist, or paste a Spotify song link.', false);
+            if (!q) return say('Type a song or artist, or paste a Spotify song or playlist link.', false);
             if (!accessToken) return say('Connect Spotify first (Settings → Reconnect Spotify).', false);
             await ensureFreshToken();
+            const playlistId = parseSpotifyPlaylistId(q);
+            if (playlistId) return importPlaylist(playlistId, say);
             say('Searching…', true);
             const linked = parseSpotifyTrackId(q);
             const url = linked
@@ -1857,6 +1866,55 @@
                 renderManagerList();
             }
             openSongEditor(r.uri, fresh ? '✓ Added. Set a start time and tags, then Save.' : 'Already in your list.');
+        }
+
+        // --- PLAYLIST IMPORT ---
+        // A pasted playlist link loads every song in it, then opens the same confirm
+        // step as a track pack: tag them all (an existing tag or a new one), skip any
+        // you don't want, and add. Songs you already have keep your edits.
+        let pendingPlaylist = null; // { id: 'playlist:<id>', label, playlist: true, songs: [{uri, name, artist}] }
+
+        async function fetchSpotifyJson(url) { // -> { status, data }
+            const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + accessToken } });
+            return { status: res.status, data: res.ok ? await res.json() : null };
+        }
+
+        async function importPlaylist(id, say) {
+            say('Loading playlist…', true);
+            const base = 'https://api.spotify.com/v1/playlists/' + encodeURIComponent(id);
+            let name = 'Playlist';
+            const songs = [];
+            const seen = new Set();
+            let skipped = 0;
+            try {
+                const head = await fetchSpotifyJson(base + '?fields=name');
+                if (head.status === 401) return say('Spotify sign-in expired. Reconnect Spotify in Settings and try again.', false);
+                if (head.status === 403 || head.status === 404) return say('Spotify won\'t share that playlist. Playlists you made or saved work best; Spotify\'s own mixes are often blocked.', false);
+                if (head.data && head.data.name) name = String(head.data.name);
+                let url = base + '/items?limit=100';
+                for (let page = 0; url && page < 50; page++) {
+                    const r = await fetchSpotifyJson(url);
+                    if (r.status === 401) return say('Spotify sign-in expired. Reconnect Spotify in Settings and try again.', false);
+                    if (r.status === 403 || r.status === 404) return say('Spotify won\'t share the songs in that playlist. Playlists you made or saved work best; Spotify\'s own mixes are often blocked.', false);
+                    if (!r.data) return say('Spotify wouldn\'t load that playlist (' + r.status + '). Try again.', false);
+                    (r.data.items || []).forEach((it) => {
+                        const t = it && (it.item || it.track);
+                        const uri = t && parseSpotifyTrackId(t.uri);
+                        if (!uri || !t.name || t.is_local) { skipped++; return; }
+                        if (seen.has(uri)) return;
+                        seen.add(uri);
+                        songs.push({ uri: uri, name: t.name, artist: (t.artists || []).map(a => a.name).filter(Boolean).join(', ') });
+                    });
+                    url = r.data.next || null;
+                }
+            } catch (e) {
+                return say('No connection to Spotify. Check the internet and try again.', false);
+            }
+            if (!songs.length) return say('No playable songs found in "' + name + '".', false);
+            say('Found ' + songs.length + ' song' + (songs.length === 1 ? '' : 's') + ' in "' + name + '"'
+                + (skipped ? ' (' + skipped + ' podcast or local file' + (skipped === 1 ? '' : 's') + ' skipped)' : '') + '.', true);
+            pendingPlaylist = { id: 'playlist:' + id, label: name, playlist: true, starter: false, tag: null, songs: songs };
+            confirmPacks([pendingPlaylist.id], 'playlist "' + name + '"');
         }
 
         let editingUri = null;
@@ -2155,7 +2213,10 @@
             return out;
         }
 
-        function findPack(id) { return listPacks().find(pk => pk.id === id) || null; }
+        function findPack(id) {
+            if (pendingPlaylist && id === pendingPlaylist.id) return pendingPlaylist;
+            return listPacks().find(pk => pk.id === id) || null;
+        }
 
         // The pack's songs as they land in your list: their own tags, plus any extra tags
         // chosen in the confirm step.
@@ -2189,7 +2250,8 @@
             const pack = findPack(id);
             if (!pack) return 0;
             let added = 0;
-            packSongs(pack, opts && opts.extraTags).forEach((song) => { if (addSongTo(customSongs, song)) added++; });
+            const skip = (opts && opts.skip) || new Set();
+            packSongs(pack, opts && opts.extraTags).forEach((song) => { if (!skip.has(song.uri) && addSongTo(customSongs, song)) added++; });
             saveCustomSongs();
             if (!(opts && opts.quiet)) afterPacksChanged('✓ Added ' + pack.label + (added ? ' (' + added + ' new song' + (added === 1 ? '' : 's') + ')' : ''));
             return added;
@@ -2252,13 +2314,14 @@
         // -> the preview: { songs: [{uri, name, status: 'new'|'tag'|'have'}], fresh, tagged }
         let pendingPackIds = [];
         let pcTags = new Map(); // extra tags chosen in the confirm step: id -> display name
-        function previewPacks(ids, extraTags) {
+        let pcSkip = new Set(); // playlist songs unticked in the confirm step (by uri)
+        function previewPacks(ids, extraTags, skip) {
             const mine = new Map(customSongs.map(s => [s.uri, s]));
             const out = new Map();
-            const rank = { have: 0, tag: 1, 'new': 2 };
+            const rank = { skip: -1, have: 0, tag: 1, 'new': 2 };
             ids.map(findPack).filter(Boolean).forEach((pk) => {
                 packSongs(pk, extraTags).forEach((song) => {
-                    const status = songStatus(song, mine);
+                    const status = skip && skip.has(song.uri) ? 'skip' : songStatus(song, mine);
                     const have = mine.get(song.uri);
                     const prev = out.get(song.uri);
                     if (!prev || rank[status] > rank[prev.status]) out.set(song.uri, { uri: song.uri, name: have ? have.name : song.name, status: status });
@@ -2280,34 +2343,49 @@
         function confirmPacks(ids, label) {
             pendingPackIds = ids.slice();
             pcTags = new Map();
+            pcSkip = new Set();
             const one = ids.length === 1 ? findPack(ids[0]) : null;
             if (one && one.tag) pcTags.set(tagId(one.tag), one.tag); // the pack's suggestion; tap to drop it
             const nt = document.getElementById('pc-newtag');
             if (nt) nt.value = '';
             document.getElementById('pc-title').textContent = 'Add ' + label + '?';
+            const isPlaylist = !!(one && one.playlist);
+            document.getElementById('pc-tag-label').textContent = isPlaylist
+                ? 'Tag every song in this playlist (optional)' : 'Also tag these songs (optional)';
             renderPackConfirm();
             document.getElementById('pack-confirm-modal').style.display = 'flex';
         }
 
         function renderPackConfirm() {
             renderTagChips('pc-tag-chips', pcTags, renderPackConfirm);
-            const pv = previewPacks(pendingPackIds, pcExtraTags());
+            const pv = previewPacks(pendingPackIds, pcExtraTags(), pcSkip);
+            const one = pendingPackIds.length === 1 ? findPack(pendingPackIds[0]) : null;
+            const isPlaylist = !!(one && one.playlist);
             const parts = [];
             if (pv.fresh) parts.push(pv.fresh + ' new song' + (pv.fresh === 1 ? '' : 's') + ' will be added to your list');
             if (pv.tagged) parts.push(pv.tagged + ' song' + (pv.tagged === 1 ? '' : 's') + ' you already have will get new tags');
-            document.getElementById('pc-summary').textContent = parts.length ? parts.join('; ') + '. Your edits are kept.' : 'You already have everything in this pack.';
+            document.getElementById('pc-summary').textContent = (parts.length ? parts.join('; ') + '. Your edits are kept.'
+                : 'You already have everything in this ' + (isPlaylist ? 'playlist' : 'pack') + '.')
+                + (isPlaylist ? ' Tap a song to skip it.' : '');
             const list = document.getElementById('pc-list');
             list.innerHTML = '';
             pv.songs.forEach((x) => {
                 const row = document.createElement('div');
-                row.className = 'pc-row' + (x.status === 'have' ? ' have' : '');
+                row.className = 'pc-row' + (x.status === 'have' || x.status === 'skip' ? ' have' : '');
                 const n = document.createElement('span');
                 n.textContent = x.name;
                 const st = document.createElement('span');
                 st.className = 'pc-status';
-                st.textContent = x.status === 'new' ? 'New' : (x.status === 'tag' ? 'Adds tags' : 'Have it');
+                st.textContent = x.status === 'new' ? 'New' : (x.status === 'tag' ? 'Adds tags' : (x.status === 'skip' ? 'Skip' : 'Have it'));
                 row.appendChild(n);
                 row.appendChild(st);
+                if (isPlaylist && x.status !== 'have') {
+                    row.style.cursor = 'pointer';
+                    row.onclick = () => {
+                        if (pcSkip.has(x.uri)) pcSkip.delete(x.uri); else pcSkip.add(x.uri);
+                        renderPackConfirm();
+                    };
+                }
                 list.appendChild(row);
             });
             const btn = document.getElementById('pc-add-btn');
@@ -2317,10 +2395,26 @@
         function closePackConfirm() {
             document.getElementById('pack-confirm-modal').style.display = 'none';
             pendingPackIds = [];
+            pendingPlaylist = null;
         }
         function applyPackConfirm() {
             const ids = pendingPackIds;
             const extraTags = pcExtraTags();
+            const playlist = ids.length === 1 && pendingPlaylist && ids[0] === pendingPlaylist.id ? pendingPlaylist : null;
+            const skip = pcSkip;
+            if (playlist) {
+                const added = addPack(playlist.id, { quiet: true, extraTags: extraTags, skip: skip });
+                closePackConfirm();
+                afterPacksChanged(null);
+                const st = document.getElementById('sm-search-status');
+                if (st) {
+                    st.textContent = '✓ Added "' + playlist.label + '": ' + added + ' new song' + (added === 1 ? '' : 's')
+                        + (extraTags.length ? ', tagged ' + extraTags.join(', ') : '') + '.';
+                    st.style.color = '#4fd98a';
+                }
+                document.getElementById('sm-search-input').value = '';
+                return;
+            }
             closePackConfirm();
             if (!ids.length) return;
             if (ids.length === 1) { addPack(ids[0], { extraTags: extraTags }); return; }
